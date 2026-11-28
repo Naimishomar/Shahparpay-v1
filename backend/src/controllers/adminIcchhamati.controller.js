@@ -1,6 +1,24 @@
-import { icchhamatiGet, icchhamatiPost, isOk, providerMessage, fetchRechargeStatus, fetchPayoutStatus, normaliseStatus } from '../utils/icchhamati.util.js';
+import {
+  icchhamatiGet,
+  icchhamatiPost,
+  isOk,
+  providerMessage,
+  fetchRechargeStatus,
+  fetchPayoutStatus,
+  normaliseStatus,
+} from '../utils/icchhamati.util.js';
 import { logActivity } from '../utils/activity.js';
-import { parseLedgerDetails, istDate, MATCH_FIELDS, refsOf, refVariants, pickMatch } from '../utils/icchhamatiLedger.js';
+import {
+  parseLedgerDetails,
+  istDate,
+  MATCH_FIELDS,
+  refsOf,
+  refVariants,
+  pickMatch,
+  sentAmount,
+  TIME_MATCH,
+  TIME_MATCH_TYPES,
+} from '../utils/icchhamatiLedger.js';
 import { upiCwOutcome, answerIsFor } from '../utils/upiCashWithdrawal.js';
 import Transaction from '../models/transaction.model.js';
 import Retailer from '../models/users/retailer.model.js';
@@ -26,7 +44,9 @@ const forbid = (req, res) => {
 
 const unreachable = (res, label, error) => {
   console.error(`Icchhamati admin ${label} error:`, error?.message);
-  return res.status(502).json({ success: false, message: 'Could not reach Icchhamati. Please try again.' });
+  return res
+    .status(502)
+    .json({ success: false, message: 'Could not reach Icchhamati. Please try again.' });
 };
 
 const amountOf = (value) => {
@@ -81,7 +101,12 @@ export const getPayouts = async (req, res) => {
     }
     const data = await icchhamatiGet('/api/v2/payouts', params);
     if (!isOk(data)) {
-      return res.status(502).json({ success: false, message: providerMessage(data, 'Could not load Icchhamati payouts.') });
+      return res
+        .status(502)
+        .json({
+          success: false,
+          message: providerMessage(data, 'Could not load Icchhamati payouts.'),
+        });
     }
     const page = data.data || {};
     const rows = Array.isArray(page.data) ? page.data : Array.isArray(page) ? page : [];
@@ -127,7 +152,9 @@ export const selfTransfer = async (req, res) => {
     const { targetAccountId, mpin, details } = req.body || {};
     const amount = Number(req.body?.amount);
     if (!/^\d{4}$/.test(String(mpin ?? ''))) {
-      return res.status(400).json({ success: false, message: 'Enter the 4-digit Icchhamati MPIN.' });
+      return res
+        .status(400)
+        .json({ success: false, message: 'Enter the 4-digit Icchhamati MPIN.' });
     }
     if (!/^\d+(\.\d{1,2})?$/.test(String(req.body?.amount ?? '')) || !(amount > 0)) {
       return res.status(400).json({ success: false, message: 'Enter a valid amount.' });
@@ -138,10 +165,17 @@ export const selfTransfer = async (req, res) => {
     const source = wallets.find((w) => w.isPrimary);
     const target = wallets.find((w) => String(w.id) === String(targetAccountId));
     if (!target || target.isPrimary) {
-      return res.status(400).json({ success: false, message: 'Choose a non-primary wallet to transfer into.' });
+      return res
+        .status(400)
+        .json({ success: false, message: 'Choose a non-primary wallet to transfer into.' });
     }
     if (source && amount > source.available) {
-      return res.status(400).json({ success: false, message: `The ${source.name} has only ₹${source.available} available.` });
+      return res
+        .status(400)
+        .json({
+          success: false,
+          message: `The ${source.name} has only ₹${source.available} available.`,
+        });
     }
 
     const data = await icchhamatiPost('/api/accounts/self-transfer', {
@@ -151,7 +185,9 @@ export const selfTransfer = async (req, res) => {
       details: String(details || 'Self Transfer from Primary Account').slice(0, 100),
     });
     if (!isOk(data)) {
-      return res.status(400).json({ success: false, message: providerMessage(data, 'Transfer failed.') });
+      return res
+        .status(400)
+        .json({ success: false, message: providerMessage(data, 'Transfer failed.') });
     }
     logActivity({
       req,
@@ -159,7 +195,9 @@ export const selfTransfer = async (req, res) => {
       summary: `Moved ₹${amount} from ${source?.name || 'primary wallet'} to ${target.name} on Icchhamati`,
       meta: { amount, from: source?.id ?? null, to: target.id },
     });
-    return res.status(200).json({ success: true, message: providerMessage(data, 'Transfer completed.') });
+    return res
+      .status(200)
+      .json({ success: true, message: providerMessage(data, 'Transfer completed.') });
   } catch (error) {
     return unreachable(res, 'self-transfer', error);
   }
@@ -175,14 +213,18 @@ export const getProviderUpiCwHistory = async (req, res) => {
     if (req.query.search) params.search = String(req.query.search).trim();
     const data = await icchhamatiGet('/api/v2/upicw/history', params);
     if (!isOk(data)) {
-      return res.status(502).json({ success: false, message: providerMessage(data, 'Could not load Icchhamati UPI CW history.') });
+      return res
+        .status(502)
+        .json({
+          success: false,
+          message: providerMessage(data, 'Could not load Icchhamati UPI CW history.'),
+        });
     }
     return res.status(200).json({ success: true, data: data.data || {} });
   } catch (error) {
     return unreachable(res, 'UPI CW history', error);
   }
 };
-
 
 /** One line of an Icchhamati wallet's statement; amounts arrive as "-₹4.00", "₹16,173.50". */
 export const toLedgerRow = (r) => ({
@@ -202,7 +244,8 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 export const getWalletLedger = async (req, res) => {
   if (forbid(req, res)) return;
   const id = String(req.params.id ?? '');
-  if (!/^\d+$/.test(id)) return res.status(400).json({ success: false, message: 'Invalid wallet.' });
+  if (!/^\d+$/.test(id))
+    return res.status(400).json({ success: false, message: 'Invalid wallet.' });
   try {
     const params = {
       page: Math.max(1, Number(req.query.page) || 1),
@@ -211,17 +254,30 @@ export const getWalletLedger = async (req, res) => {
     // Icchhamati filters only when both ends are given; one end alone means that one day.
     const from = DAY.test(req.query.date_from) ? req.query.date_from : null;
     const to = DAY.test(req.query.date_to) ? req.query.date_to : null;
-    if (from || to) { params.start_date = from || to; params.end_date = to || from; }
+    if (from || to) {
+      params.start_date = from || to;
+      params.end_date = to || from;
+    }
 
     const data = await icchhamatiGet(`/api/accounts/${id}`, params);
     if (!isOk(data)) {
-      return res.status(502).json({ success: false, message: providerMessage(data, 'Could not load the wallet statement.') });
+      return res
+        .status(502)
+        .json({
+          success: false,
+          message: providerMessage(data, 'Could not load the wallet statement.'),
+        });
     }
     const rows = Array.isArray(data.data?.recent_transactions) ? data.data.recent_transactions : [];
     const pg = data.data?.pagination || {};
     return res.status(200).json({
       success: true,
-      data: { rows: rows.map(toLedgerRow), page: pg.current_page ?? params.page, lastPage: pg.last_page ?? 1, total: pg.total ?? rows.length },
+      data: {
+        rows: rows.map(toLedgerRow),
+        page: pg.current_page ?? params.page,
+        lastPage: pg.last_page ?? 1,
+        total: pg.total ?? rows.length,
+      },
     });
   } catch (error) {
     return unreachable(res, 'ledger', error);
@@ -237,9 +293,16 @@ const MAX_STATEMENT_PAGES = 30;
 const fetchStatement = async (walletId, from, to) => {
   const rows = [];
   for (let page = 1; page <= MAX_STATEMENT_PAGES; page += 1) {
-    const data = await icchhamatiGet(`/api/accounts/${walletId}`, { page, per_page: 100, start_date: from, end_date: to });
+    const data = await icchhamatiGet(`/api/accounts/${walletId}`, {
+      page,
+      per_page: 100,
+      start_date: from,
+      end_date: to,
+    });
     if (!isOk(data)) throw new Error(providerMessage(data, 'Could not load the wallet statement.'));
-    const batch = Array.isArray(data.data?.recent_transactions) ? data.data.recent_transactions : [];
+    const batch = Array.isArray(data.data?.recent_transactions)
+      ? data.data.recent_transactions
+      : [];
     rows.push(...batch.map(toLedgerRow));
     if (page >= Number(data.data?.pagination?.last_page || 1) || !batch.length) break;
   }
@@ -251,7 +314,9 @@ const fetchDayStatement = async (day) => {
   const { wallets, error } = await fetchWallets();
   if (error) throw new Error(error);
   const perWallet = await Promise.all(
-    wallets.map(async (w) => (await fetchStatement(w.id, day, day)).map((r) => ({ ...r, walletId: w.id, wallet: w.name })))
+    wallets.map(async (w) =>
+      (await fetchStatement(w.id, day, day)).map((r) => ({ ...r, walletId: w.id, wallet: w.name }))
+    )
   );
   return { wallets, entries: perWallet.flat() };
 };
@@ -266,26 +331,37 @@ const candidatesFor = async (entries) => {
   const from = new Date((times.length ? Math.min(...times) : Date.now()) - 2 * DAY_MS);
   const to = new Date((times.length ? Math.max(...times) : Date.now()) + 2 * DAY_MS);
   const values = refVariants(refs);
+  const or = MATCH_FIELDS.map((f) => ({ [f]: { $in: values } }));
+  // AEPS lines match on amount and time, so every AEPS transaction in the window is a candidate.
+  if (entries.some((e) => TIME_MATCH[e.label])) or.push({ type: { $in: TIME_MATCH_TYPES } });
   // ponytail: metadata fields are unindexed, so this scans the date window; add
   // indexes on the busiest ref fields if the window ever grows past a few days.
-  return Transaction.find({ createdAt: { $gte: from, $lte: to }, $or: MATCH_FIELDS.map((f) => ({ [f]: { $in: values } })) })
+  return Transaction.find({ createdAt: { $gte: from, $lte: to }, $or: or })
     .select(OUR_FIELDS)
     .populate('userId', 'name retailerId businessName')
     .lean();
 };
 
 /** What the admin sees of one of our transactions next to a statement line. */
-const toOurs = (t) => t && ({
-  id: String(t._id),
-  transactionId: t.transactionId,
-  type: t.type,
-  status: t.status,
-  amount: t.amount,
-  createdAt: t.createdAt,
-  retailer: t.userId ? { id: String(t.userId._id), name: t.userId.name, retailerId: t.userId.retailerId, businessName: t.userId.businessName } : null,
-  commissions: t.commissions || null,
-  message: t.metadata?.apiMessage || t.metadata?.gatewayMessage || null,
-});
+const toOurs = (t) =>
+  t && {
+    id: String(t._id),
+    transactionId: t.transactionId,
+    type: t.type,
+    status: t.status,
+    amount: t.amount,
+    createdAt: t.createdAt,
+    retailer: t.userId
+      ? {
+          id: String(t.userId._id),
+          name: t.userId.name,
+          retailerId: t.userId.retailerId,
+          businessName: t.userId.businessName,
+        }
+      : null,
+    commissions: t.commissions || null,
+    message: t.metadata?.apiMessage || t.metadata?.gatewayMessage || null,
+  };
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const todayIst = () => new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -296,22 +372,40 @@ const todayIst = () => new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString()
  */
 export const getLedgerMatch = async (req, res) => {
   if (forbid(req, res)) return;
-  const ref = String(req.query.ref ?? '').trim().slice(0, 64);
+  const ref = String(req.query.ref ?? '')
+    .trim()
+    .slice(0, 64);
   if (!ref) return res.status(200).json({ success: true, data: null });
   try {
-    const entry = { ref, date: String(req.query.date ?? ''), amount: Number(req.query.amount) || 0, role: String(req.query.role ?? 'principal') };
+    const entry = {
+      ref,
+      label: String(req.query.label ?? ''),
+      date: String(req.query.date ?? ''),
+      amount: Number(req.query.amount) || 0,
+      role: String(req.query.role ?? 'principal'),
+    };
     const match = pickMatch(entry, await candidatesFor([entry]));
     return res.status(200).json({ success: true, data: toOurs(match) });
   } catch (error) {
     console.error('Icchhamati ledger match error:', error.message);
-    return res.status(500).json({ success: false, message: 'Could not look up the matching transaction.' });
+    return res
+      .status(500)
+      .json({ success: false, message: 'Could not look up the matching transaction.' });
   }
 };
 
 // ----------------------------------------------------------- reconciliation
 
 /** Services whose every success shows on the statement; only these can be "missing at Icchhamati". */
-const STATEMENT_TYPES = ['AEPS_WITHDRAWAL', 'UPI_CASH_WITHDRAWAL', 'RECHARGE', 'BILL_PAYMENT', 'PG_COLLECTION', 'DMT', 'AEPS_SETTLEMENT'];
+const STATEMENT_TYPES = [
+  'AEPS_WITHDRAWAL',
+  'UPI_CASH_WITHDRAWAL',
+  'RECHARGE',
+  'BILL_PAYMENT',
+  'PG_COLLECTION',
+  'DMT',
+  'AEPS_SETTLEMENT',
+];
 const OPEN = ['PENDING', 'PROCESSING'];
 const CLOSED_BAD = ['FAILED', 'REFUNDED', 'REJECTED'];
 // A transaction this close to midnight may be booked on the next day at Icchhamati.
@@ -324,12 +418,23 @@ const EDGE_MS = 15 * 60 * 1000;
 export const reconcileDay = ({ day, entries, candidates, ours, now = Date.now() }) => {
   const issues = [];
   const used = new Set();
-  const refunded = new Set(entries.filter((e) => e.role === 'refund' && e.ref).map((e) => String(e.ref)));
+  const refunded = new Set(
+    entries.filter((e) => e.role === 'refund' && e.ref).map((e) => String(e.ref))
+  );
   let matched = 0;
 
   for (const e of entries.filter((x) => x.role === 'principal' && x.ref)) {
     const t = pickMatch(e, candidates, used);
-    const entry = { id: e.id, wallet: e.wallet, date: e.date, details: e.details, label: e.label, ref: e.ref, type: e.type, amount: e.amount };
+    const entry = {
+      id: e.id,
+      wallet: e.wallet,
+      date: e.date,
+      details: e.details,
+      label: e.label,
+      ref: e.ref,
+      type: e.type,
+      amount: e.amount,
+    };
     if (!t) {
       issues.push({ kind: 'missing_ours', entry });
       continue;
@@ -337,19 +442,65 @@ export const reconcileDay = ({ day, entries, candidates, ours, now = Date.now() 
     used.add(String(t._id));
     const our = toOurs(t);
     if (OPEN.includes(t.status)) issues.push({ kind: 'stuck_ours', entry, ours: our });
-    else if (CLOSED_BAD.includes(t.status) && !refunded.has(String(e.ref))) issues.push({ kind: 'failed_ours', entry, ours: our });
-    else if (Math.abs(Number(t.amount) - e.amount) >= 0.01 && t.type !== 'BILL_PAYMENT') issues.push({ kind: 'amount', entry, ours: our });
+    else if (CLOSED_BAD.includes(t.status) && !refunded.has(String(e.ref)))
+      issues.push({ kind: 'failed_ours', entry, ours: our });
+    else if (Math.abs(sentAmount(t) - e.amount) >= 0.01 && t.type !== 'BILL_PAYMENT')
+      issues.push({ kind: 'amount', entry, ours: our });
     else matched += 1;
   }
 
   const start = istDate(`${day} 00:00:00`).getTime();
   for (const t of ours) {
     const at = new Date(t.createdAt).getTime();
-    if (used.has(String(t._id)) || at - start < EDGE_MS || start + DAY_MS - at < EDGE_MS || now - at < EDGE_MS) continue;
+    if (
+      used.has(String(t._id)) ||
+      at - start < EDGE_MS ||
+      start + DAY_MS - at < EDGE_MS ||
+      now - at < EDGE_MS
+    )
+      continue;
     issues.push({ kind: 'missing_theirs', ours: toOurs(t) });
   }
 
   return { matched, issues };
+};
+
+/** One IST day reconciled: statement, our transactions, and what differs. */
+export const reconcileFor = async (day) => {
+  const { wallets, entries } = await fetchDayStatement(day);
+  const start = istDate(`${day} 00:00:00`);
+  const [candidates, ours] = await Promise.all([
+    candidatesFor(entries.filter((e) => e.role === 'principal')),
+    Transaction.find({
+      createdAt: { $gte: start, $lt: new Date(start.getTime() + DAY_MS) },
+      status: 'SUCCESS',
+      type: { $in: STATEMENT_TYPES },
+      'metadata.provider': /^icchhamati$/i,
+    })
+      .select(OUR_FIELDS)
+      .populate('userId', 'name retailerId businessName')
+      .lean(),
+  ]);
+  const { matched, issues } = reconcileDay({ day, entries, candidates, ours });
+  const sum = (list, type) => list.filter((e) => e.type === type).reduce((a, e) => a + e.amount, 0);
+  return {
+    day,
+    wallets: wallets.map((w) => {
+      const mine = entries.filter((e) => e.walletId === w.id);
+      return {
+        id: w.id,
+        name: w.name,
+        entries: mine.length,
+        credits: sum(mine, 'CR'),
+        debits: sum(mine, 'DR'),
+      };
+    }),
+    entries: entries.length,
+    principal: entries.filter((e) => e.role === 'principal').length,
+    ours: ours.length,
+    matched,
+    issues,
+  };
 };
 
 /** GET /api/admin/icchhamati/reconcile?date=YYYY-MM-DD (IST day, today by default) */
@@ -357,34 +508,7 @@ export const getReconciliation = async (req, res) => {
   if (forbid(req, res)) return;
   const day = DAY_RE.test(req.query.date) ? req.query.date : todayIst();
   try {
-    const { wallets, entries } = await fetchDayStatement(day);
-    const start = istDate(`${day} 00:00:00`);
-    const [candidates, ours] = await Promise.all([
-      candidatesFor(entries.filter((e) => e.role === 'principal')),
-      Transaction.find({
-        createdAt: { $gte: start, $lt: new Date(start.getTime() + DAY_MS) },
-        status: 'SUCCESS',
-        type: { $in: STATEMENT_TYPES },
-        'metadata.provider': /^icchhamati$/i,
-      }).select(OUR_FIELDS).populate('userId', 'name retailerId businessName').lean(),
-    ]);
-    const { matched, issues } = reconcileDay({ day, entries, candidates, ours });
-    const sum = (list, type) => list.filter((e) => e.type === type).reduce((a, e) => a + e.amount, 0);
-    return res.status(200).json({
-      success: true,
-      data: {
-        day,
-        wallets: wallets.map((w) => {
-          const mine = entries.filter((e) => e.walletId === w.id);
-          return { id: w.id, name: w.name, entries: mine.length, credits: sum(mine, 'CR'), debits: sum(mine, 'DR') };
-        }),
-        entries: entries.length,
-        principal: entries.filter((e) => e.role === 'principal').length,
-        ours: ours.length,
-        matched,
-        issues,
-      },
-    });
+    return res.status(200).json({ success: true, data: await reconcileFor(day) });
   } catch (error) {
     return unreachable(res, 'reconcile', error);
   }
@@ -398,22 +522,52 @@ const PAYOUT_TYPES = ['DMT', 'AEPS_SETTLEMENT', 'DIRECT_PAYOUT'];
 const askProvider = async (t) => {
   const m = t.metadata || {};
   if (t.type === 'RECHARGE' || t.type === 'BILL_PAYMENT') {
-    const { finalStatus, data } = await fetchRechargeStatus(m.orderId || m.operatorTxnId || t.transactionId, t);
-    return { source: 'Bill / recharge status', status: finalStatus === 'PROCESSING' ? 'PENDING' : finalStatus, message: providerMessage(data, '') || null };
+    const { finalStatus, data } = await fetchRechargeStatus(
+      m.orderId || m.operatorTxnId || t.transactionId,
+      t
+    );
+    return {
+      source: 'Bill / recharge status',
+      status: finalStatus === 'PROCESSING' ? 'PENDING' : finalStatus,
+      message: providerMessage(data, '') || null,
+    };
   }
   if (PAYOUT_TYPES.includes(t.type)) {
-    const { finalStatus, data } = await fetchPayoutStatus(m.providerTxnId || m.apiResponse?.data?.transaction_id || m.refid || t.transactionId);
-    return { source: 'Payout listing', status: finalStatus === 'PROCESSING' ? 'PENDING' : finalStatus, message: data?.message || null, utr: data?.utr && data.utr !== 'NA' ? data.utr : null };
+    const { finalStatus, data } = await fetchPayoutStatus(
+      m.providerTxnId || m.apiResponse?.data?.transaction_id || m.refid || t.transactionId
+    );
+    return {
+      source: 'Payout listing',
+      status: finalStatus === 'PROCESSING' ? 'PENDING' : finalStatus,
+      message: data?.message || null,
+      utr: data?.utr && data.utr !== 'NA' ? data.utr : null,
+    };
   }
   if (t.type === 'UPI_CASH_WITHDRAWAL') {
-    const data = await icchhamatiPost('/api/v2/upicw/check-status', { partnerRequestId: m.partnerRequestId, fingpayTxnId: m.fingpayTxnId });
-    if (!answerIsFor(t, data)) return { source: 'UPI cash withdrawal status', status: 'UNKNOWN', message: 'Icchhamati answered for a different transaction.' };
-    return { source: 'UPI cash withdrawal status', status: upiCwOutcome(data, t.createdAt), message: providerMessage(data, '') || null };
+    const data = await icchhamatiPost('/api/v2/upicw/check-status', {
+      partnerRequestId: m.partnerRequestId,
+      fingpayTxnId: m.fingpayTxnId,
+    });
+    if (!answerIsFor(t, data))
+      return {
+        source: 'UPI cash withdrawal status',
+        status: 'UNKNOWN',
+        message: 'Icchhamati answered for a different transaction.',
+      };
+    return {
+      source: 'UPI cash withdrawal status',
+      status: upiCwOutcome(data, t.createdAt),
+      message: providerMessage(data, '') || null,
+    };
   }
   if (t.type === 'PG_COLLECTION') {
     const data = await icchhamatiPost('/api/pg/verify', { txnid: t.transactionId });
     const inner = String(data?.data?.status ?? '').trim();
-    return { source: 'Payment gateway', status: inner ? normaliseStatus(inner) : 'UNKNOWN', message: providerMessage(data, '') || null };
+    return {
+      source: 'Payment gateway',
+      status: inner ? normaliseStatus(inner) : 'UNKNOWN',
+      message: providerMessage(data, '') || null,
+    };
   }
   return null;
 };
@@ -425,35 +579,71 @@ const askProvider = async (t) => {
  */
 export const getStatusCheck = async (req, res) => {
   if (forbid(req, res)) return;
-  const q = String(req.query.q ?? '').trim().slice(0, 64);
-  if (!q) return res.status(400).json({ success: false, message: 'Enter a transaction id, RRN or UTR.' });
+  const q = String(req.query.q ?? '')
+    .trim()
+    .slice(0, 64);
+  if (!q)
+    return res.status(400).json({ success: false, message: 'Enter a transaction id, RRN or UTR.' });
   try {
     const values = refVariants([q]);
-    const t = await Transaction.findOne({ $or: MATCH_FIELDS.map((f) => ({ [f]: { $in: values } })) })
+    const t = await Transaction.findOne({
+      $or: MATCH_FIELDS.map((f) => ({ [f]: { $in: values } })),
+    })
       .sort({ createdAt: -1 })
       .select(OUR_FIELDS)
       .populate('userId', 'name retailerId businessName')
       .lean();
-    if (!t) return res.status(404).json({ success: false, message: 'No Shahparpay transaction has that reference.' });
+    if (!t)
+      return res
+        .status(404)
+        .json({ success: false, message: 'No Shahparpay transaction has that reference.' });
 
-    const day = new Date(new Date(t.createdAt).getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const day = new Date(new Date(t.createdAt).getTime() + 5.5 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
     const refs = refsOf(t);
     const [provider, statement] = await Promise.all([
-      askProvider(t).catch((e) => ({ source: 'Status API', status: 'UNKNOWN', message: e.message })),
-      fetchDayStatement(day).then(({ entries }) => entries.filter((e) => e.ref && refs.includes(String(e.ref)))).catch(() => null),
+      askProvider(t).catch((e) => ({
+        source: 'Status API',
+        status: 'UNKNOWN',
+        message: e.message,
+      })),
+      fetchDayStatement(day)
+        .then(({ entries }) =>
+          entries.filter((e) => (e.ref && refs.includes(String(e.ref))) || pickMatch(e, [t]))
+        )
+        .catch(() => null),
     ]);
 
     // With no status API, a principal line on the statement is Icchhamati's answer.
     const principal = statement?.find((e) => e.role === 'principal');
     const refund = statement?.find((e) => e.role === 'refund');
-    const theirs = provider?.status
-      ?? (refund ? 'FAILED' : principal ? 'SUCCESS' : statement ? 'NOT_FOUND' : 'UNKNOWN');
-    const ours = ['APPROVED'].includes(t.status) ? 'SUCCESS' : CLOSED_BAD.includes(t.status) ? 'FAILED' : OPEN.includes(t.status) ? 'PENDING' : t.status;
-    const verdict = ['UNKNOWN', 'NOT_FOUND'].includes(theirs) || (theirs === 'PENDING' && ours === 'PENDING') ? 'unknown' : theirs === ours ? 'match' : 'mismatch';
+    const theirs =
+      provider?.status ??
+      (refund ? 'FAILED' : principal ? 'SUCCESS' : statement ? 'NOT_FOUND' : 'UNKNOWN');
+    const ours = ['APPROVED'].includes(t.status)
+      ? 'SUCCESS'
+      : CLOSED_BAD.includes(t.status)
+        ? 'FAILED'
+        : OPEN.includes(t.status)
+          ? 'PENDING'
+          : t.status;
+    const verdict =
+      ['UNKNOWN', 'NOT_FOUND'].includes(theirs) || (theirs === 'PENDING' && ours === 'PENDING')
+        ? 'unknown'
+        : theirs === ours
+          ? 'match'
+          : 'mismatch';
 
     return res.status(200).json({
       success: true,
-      data: { ours: toOurs(t), provider: provider || { source: 'Wallet statement', status: theirs, message: null }, statement: statement || [], statementError: statement === null, verdict },
+      data: {
+        ours: toOurs(t),
+        provider: provider || { source: 'Wallet statement', status: theirs, message: null },
+        statement: statement || [],
+        statementError: statement === null,
+        verdict,
+      },
     });
   } catch (error) {
     return unreachable(res, 'status check', error);
@@ -470,7 +660,10 @@ export const getBeneficiaries = async (req, res) => {
   try {
     const page = Math.max(1, Number(req.query.page) || 1);
     const data = await icchhamatiGet('/api/v2/beneficiaries', { page, per_page: 25 });
-    if (!isOk(data)) return res.status(502).json({ success: false, message: providerMessage(data, 'Could not load beneficiaries.') });
+    if (!isOk(data))
+      return res
+        .status(502)
+        .json({ success: false, message: providerMessage(data, 'Could not load beneficiaries.') });
     const pg = data.data || {};
     const rows = Array.isArray(pg.data) ? pg.data : [];
     const yes = (v) => v === true || v === 1 || v === '1' || v === 'true';
@@ -503,7 +696,20 @@ export const getBeneficiaries = async (req, res) => {
 
 // ---------------------------------------------------------- AEPS onboarding
 
-const STEP_ORDER = ['register', 'pan', 'mobile', 'email', 'aadhaar', 'bank', 'video', 'video_review', 'onboard', 'ekyc', 'twofa', 'ready'];
+const STEP_ORDER = [
+  'register',
+  'pan',
+  'mobile',
+  'email',
+  'aadhaar',
+  'bank',
+  'video',
+  'video_review',
+  'onboard',
+  'ekyc',
+  'twofa',
+  'ready',
+];
 const DONE_STEPS = ['twofa', 'ready'];
 
 /** GET /api/admin/icchhamati/aeps-onboarding — how many retailers stand at each step, and who is stuck. */
@@ -512,9 +718,14 @@ export const getAepsOnboarding = async (req, res) => {
   try {
     const active = { isActive: { $ne: false } };
     const [counts, stuck] = await Promise.all([
-      Retailer.aggregate([{ $match: active }, { $group: { _id: { $ifNull: ['$icchhamatiAeps.step', 'register'] }, n: { $sum: 1 } } }]),
+      Retailer.aggregate([
+        { $match: active },
+        { $group: { _id: { $ifNull: ['$icchhamatiAeps.step', 'register'] }, n: { $sum: 1 } } },
+      ]),
       Retailer.find({ ...active, 'icchhamatiAeps.step': { $nin: DONE_STEPS } })
-        .select('name retailerId businessName icchhamatiAeps.step icchhamatiAeps.stepAt createdAt distributorId')
+        .select(
+          'name retailerId businessName icchhamatiAeps.step icchhamatiAeps.stepAt createdAt distributorId'
+        )
         .populate('distributorId', 'name')
         .sort({ 'icchhamatiAeps.stepAt': 1, createdAt: 1 })
         .limit(300)
@@ -570,9 +781,12 @@ export const setLowBalanceAlert = async (req, res) => {
   if (forbid(req, res)) return;
   const walletId = String(req.body?.walletId ?? '');
   const threshold = Number(req.body?.threshold);
-  if (!/^\d+$/.test(walletId)) return res.status(400).json({ success: false, message: 'Invalid wallet.' });
+  if (!/^\d+$/.test(walletId))
+    return res.status(400).json({ success: false, message: 'Invalid wallet.' });
   if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1e8) {
-    return res.status(400).json({ success: false, message: 'Enter an amount between ₹0 and ₹10,00,00,000.' });
+    return res
+      .status(400)
+      .json({ success: false, message: 'Enter an amount between ₹0 and ₹10,00,00,000.' });
   }
   try {
     const value = await readLowBalance();
@@ -584,10 +798,19 @@ export const setLowBalanceAlert = async (req, res) => {
     logActivity({
       req,
       action: 'icchhamati.low_balance_alert',
-      summary: threshold > 0 ? `Set Icchhamati low-balance alert at ₹${threshold} for wallet ${walletId}` : `Turned off Icchhamati low-balance alert for wallet ${walletId}`,
+      summary:
+        threshold > 0
+          ? `Set Icchhamati low-balance alert at ₹${threshold} for wallet ${walletId}`
+          : `Turned off Icchhamati low-balance alert for wallet ${walletId}`,
       meta: { walletId, threshold },
     });
-    return res.status(200).json({ success: true, data: value, message: threshold > 0 ? 'Alert saved' : 'Alert turned off' });
+    return res
+      .status(200)
+      .json({
+        success: true,
+        data: value,
+        message: threshold > 0 ? 'Alert saved' : 'Alert turned off',
+      });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Could not save the alert.' });
   }

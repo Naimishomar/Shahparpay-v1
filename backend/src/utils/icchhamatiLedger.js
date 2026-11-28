@@ -68,11 +68,37 @@ export const MATCH_FIELDS = [
   'metadata.partnerRequestId',
   'metadata.fingpayTxnId',
   'metadata.caNumber',
+  'metadata.billNumber',
   'metadata.utr',
   'metadata.refid',
   'metadata.beneficiaryAccount',
   'metadata.bankAccount',
 ];
+
+/**
+ * AEPS lines carry Icchhamati's own id, which none of our records ever see (we
+ * hold the bank RRN and Fingpay's id). Those lines are matched by service,
+ * amount and time instead: the credit is booked the moment the bank answers.
+ */
+export const TIME_MATCH = {
+  'AEPS cash withdrawal': ['AEPS_WITHDRAWAL'],
+  'AEPS cash deposit': ['AEPS_DEPOSIT'],
+  'Aadhaar Pay': ['AADHAAR_PAY'],
+  'Micro ATM': ['MATM'],
+};
+export const TIME_MATCH_TYPES = [...new Set(Object.values(TIME_MATCH).flat())];
+const PRINCIPAL_WINDOW_MS = 5 * 60 * 1000;
+const OTHER_WINDOW_MS = 2 * 60 * 1000;
+
+/**
+ * What reached Icchhamati for a transaction. A payout's record holds the whole
+ * debit, transfer plus our fee, while Icchhamati books only the transfer.
+ */
+const PAYOUT_TYPES = ['AEPS_SETTLEMENT', 'DMT', 'DIRECT_PAYOUT'];
+export const sentAmount = (t) =>
+  PAYOUT_TYPES.includes(t.type)
+    ? Number(t.amount) - Number(t.metadata?.fee ?? t.commissions?.chargeDeducted ?? 0)
+    : Number(t.amount);
 
 const valueAt = (doc, path) => path.split('.').reduce((v, k) => (v == null ? v : v[k]), doc);
 
@@ -93,12 +119,23 @@ export const refVariants = (refs) =>
 export const pickMatch = (entry, txns, used = new Set()) => {
   if (!entry.ref) return null;
   const at = istDate(entry.date)?.getTime() ?? Date.now();
-  const sameAmount = (t) => Math.abs(Number(t.amount) - Number(entry.amount)) < 0.01;
-  const candidates = txns
-    .filter((t) => !used.has(String(t._id)) && refsOf(t).includes(String(entry.ref)))
+  const sameAmount = (t) => Math.abs(sentAmount(t) - Number(entry.amount)) < 0.01;
+  const gap = (t) => Math.abs(new Date(t.createdAt) - at);
+  const free = txns.filter((t) => !used.has(String(t._id)));
+  const byRef = free
+    .filter((t) => refsOf(t).includes(String(entry.ref)))
     .sort((a, b) => {
       if (entry.role === 'principal' && sameAmount(a) !== sameAmount(b)) return sameAmount(a) ? -1 : 1;
-      return Math.abs(new Date(a.createdAt) - at) - Math.abs(new Date(b.createdAt) - at);
+      return gap(a) - gap(b);
     });
-  return candidates[0] || null;
+  if (byRef[0]) return byRef[0];
+
+  const types = TIME_MATCH[entry.label];
+  if (!types) return null;
+  // The money line has the transaction's amount; a commission or refund line only its moment.
+  const principal = entry.role === 'principal';
+  const window = principal ? PRINCIPAL_WINDOW_MS : OTHER_WINDOW_MS;
+  return free
+    .filter((t) => types.includes(t.type) && gap(t) <= window && (!principal || sameAmount(t)))
+    .sort((a, b) => gap(a) - gap(b))[0] || null;
 };

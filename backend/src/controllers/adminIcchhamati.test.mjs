@@ -68,6 +68,27 @@ assert.equal(pickMatch(line, bills)._id, 'b');
 assert.equal(pickMatch(line, bills, new Set(['b']))._id, 'c', 'a number stored as a number still matches');
 assert.equal(pickMatch({ ...line, ref: null }, bills), null);
 
+// AEPS lines carry Icchhamati's own id: matched on amount and time (live shapes).
+const aeps = [
+  { _id: 'x', type: 'AEPS_WITHDRAWAL', amount: 2000, createdAt: '2026-11-28T14:56:30Z', metadata: { bankRRN: '633209756340' } },
+  { _id: 'y', type: 'AEPS_WITHDRAWAL', amount: 2000, createdAt: '2026-11-28T14:40:00Z', metadata: { bankRRN: '633209760883' } },
+  { _id: 'z', type: 'AEPS_WITHDRAWAL', amount: 1300, createdAt: '2026-11-28T14:56:45Z', metadata: {} },
+];
+const cw = { ref: '568948004766', label: 'AEPS cash withdrawal', role: 'principal', amount: 2000, date: '2026-11-28 20:26:49' };
+assert.equal(pickMatch(cw, aeps)._id, 'x', 'same amount, closest in time');
+assert.equal(pickMatch({ ...cw, role: 'commission', amount: 7.8 }, aeps)._id, 'z', 'a commission line takes the nearest moment');
+assert.equal(pickMatch({ ...cw, date: '2026-11-28 21:00:00' }, aeps), null, 'never across more than five minutes');
+assert.equal(pickMatch({ ...cw, label: 'Bill Payment' }, aeps), null, 'only AEPS services match by time');
+
+// A payout's record holds transfer + fee; Icchhamati books only the transfer.
+const payout = { _id: 'p', type: 'AEPS_SETTLEMENT', amount: 1011.8, createdAt: '2026-11-28T09:00:00Z', metadata: { bankAccount: '426820110000415', fee: 11.8 } };
+assert.equal(pickMatch({ ref: '426820110000415', label: 'Payout', role: 'principal', amount: 1000, date: '2026-11-28 14:30:00' }, [payout])._id, 'p');
+assert.equal(
+  reconcileDay({ day: '2026-11-28', entries: [{ id: 1, ref: '426820110000415', label: 'Payout', role: 'principal', type: 'DR', amount: 1000, date: '2026-11-28 14:30:00' }], candidates: [payout], ours: [] }).matched,
+  1,
+  'the fee is not an amount mismatch'
+);
+
 // ------------------------------------------------------------ reconciliation
 const t = (id, status, amount, extra = {}) => ({ _id: id, transactionId: id, type: 'AEPS_WITHDRAWAL', status, amount, createdAt: '2026-11-28T08:00:00Z', metadata: { bankRRN: id }, ...extra });
 const e = (ref, amount, details = 'CW - Transaction') => ({ id: ref, ref, amount, type: 'CR', role: 'principal', date: '2026-11-28 13:30:00', details: `${details} ${ref}`, wallet: 'Trade Wallet' });

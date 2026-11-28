@@ -44,7 +44,7 @@ const Entry = ({ row: r, onOpen }: { row: LedgerRow; onOpen: () => void }) => {
 
 /** Our transaction behind a statement line, inside the slip. */
 const OurSide = ({ token, row, onOpenTransactions }: { token: string | null; row: LedgerRow; onOpenTransactions: ViewProps['onOpenTransactions'] }) => {
-    const q = new URLSearchParams({ ref: row.ref || '', date: row.date || '', amount: String(row.amount), role: row.role });
+    const q = new URLSearchParams({ ref: row.ref || '', label: row.label, date: row.date || '', amount: String(row.amount), role: row.role });
     const match = useApiGet<OurTxn | null>(token, row.ref ? `/api/admin/icchhamati/ledger-match?${q}` : null);
     if (!row.ref) return <p className="text-center text-xs text-slate-500">An internal entry of the Icchhamati account: no Shahparpay transaction behind it.</p>;
     if (match.loading) return <p className="flex items-center justify-center gap-2 text-xs text-slate-500"><Loader2 size={14} className="animate-spin" /> Finding the Shahparpay transaction…</p>;
