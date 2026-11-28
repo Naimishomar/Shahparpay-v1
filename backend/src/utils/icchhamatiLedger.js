@@ -176,52 +176,68 @@ export const chargeCollected = (t) => {
 const r2 = (n) => Math.round(n * 100) / 100;
 
 /**
- * One day's real profit, per service: what Icchhamati paid us (commission less
- * the charges it took), less what we paid retailers and distributors, plus the
- * charges we collected. Set beside what the admin wallet was credited, which is
- * worked out from an assumed provider rate rather than from this statement.
+ * One day from the admin's side, per service: what went through Icchhamati and
+ * what Icchhamati paid for it (commission less its charges), what retailers did
+ * on our portal and the commission we paid them, and what we kept.
+ *
+ * ponytail: distributor commission is left out on purpose (admin asked for the
+ * retailer view only); add c.distributorEarned + c.distributorTds to `paid` to
+ * count it.
  */
 export const dayEarnings = (entries, ours) => {
   const rows = {};
-  const row = (service) => (rows[service] ||= { service, commission: 0, charges: 0, retailer: 0, distributor: 0, collected: 0, adminCredited: 0, count: 0 });
+  const row = (service) =>
+    (rows[service] ||= { service, iccCount: 0, iccAmount: 0, iccEarned: 0, portalCount: 0, portalAmount: 0, retailerCommission: 0, chargesCollected: 0 });
   let tds = 0;
 
   for (const e of entries) {
-    if (e.role === 'tds') tds += e.type === 'DR' ? e.amount : -e.amount;
-    else if (e.role === 'commission') row(serviceOfLabel(e.label)).commission += e.type === 'CR' ? e.amount : -e.amount;
-    else if (e.role === 'charge') row(serviceOfLabel(e.label)).charges += e.type === 'DR' ? e.amount : -e.amount;
-    else if (e.role === 'refund' && /charge/i.test(e.label)) row(serviceOfLabel(e.label)).charges -= e.amount;
+    const sign = e.type === 'CR' ? 1 : -1;
+    if (e.role === 'tds') tds -= sign * e.amount;
+    else if (e.role === 'principal') {
+      const r = row(serviceOfLabel(e.label));
+      r.iccCount += 1;
+      r.iccAmount += e.amount;
+    } else if (e.role === 'commission' || e.role === 'charge') row(serviceOfLabel(e.label)).iccEarned += sign * e.amount;
+    else if (e.role === 'refund' && /charge/i.test(e.label)) row(serviceOfLabel(e.label)).iccEarned += e.amount;
+    else if (e.role === 'refund') {
+      // A failed transaction Icchhamati reversed did not happen.
+      const r = row(serviceOfLabel(e.label));
+      r.iccCount -= 1;
+      r.iccAmount -= e.amount;
+    }
   }
 
   for (const t of ours) {
-    const c = t.commissions || {};
     const r = row(SERVICE_OF_TYPE[t.type] || t.type);
-    r.count += 1;
-    r.retailer += Number(c.retailerEarned || 0);
-    r.distributor += Number(c.distributorEarned || 0) + Number(c.distributorTds || 0);
-    r.collected += chargeCollected(t);
-    r.adminCredited += Number(c.adminEarned || 0);
+    r.portalCount += 1;
+    r.portalAmount += t.type === 'ACCOUNT_VERIFICATION' ? 0 : sentAmount(t);
+    r.retailerCommission += Number(t.commissions?.retailerEarned || 0);
+    r.chargesCollected += chargeCollected(t);
   }
 
-  const list = Object.values(rows)
+  const services = Object.values(rows)
     .map((r) => {
       const out = Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === 'number' ? r2(v) : v]));
-      out.profit = r2(r.commission - r.charges - r.retailer - r.distributor + r.collected);
+      out.kept = r2(r.iccEarned - r.retailerCommission + r.chargesCollected);
       return out;
     })
-    .filter((r) => r.count || r.commission || r.charges)
-    .sort((a, b) => b.commission + b.collected - (a.commission + a.collected));
+    // Balance enquiries and the like move no money and earn nothing: no row.
+    .filter((r) => r.iccAmount || r.portalAmount || r.iccEarned || r.retailerCommission || r.chargesCollected)
+    .sort((a, b) => b.portalAmount + b.iccAmount - (a.portalAmount + a.iccAmount));
 
-  const sum = (k) => r2(list.reduce((a, r) => a + r[k], 0));
-  const profit = r2(sum('profit') - tds);
-  const adminCredited = sum('adminCredited');
+  const sum = (k) => r2(services.reduce((a, r) => a + r[k], 0));
   return {
-    services: list,
+    services,
     tds: r2(tds),
-    totals: { commission: sum('commission'), charges: sum('charges'), retailer: sum('retailer'), distributor: sum('distributor'), collected: sum('collected') },
-    profit,
-    adminCredited,
-    // Positive: the admin wallet was credited more than was really earned.
-    gap: r2(adminCredited - profit),
+    totals: {
+      iccCount: sum('iccCount'),
+      iccAmount: sum('iccAmount'),
+      iccEarned: sum('iccEarned'),
+      portalCount: sum('portalCount'),
+      portalAmount: sum('portalAmount'),
+      retailerCommission: sum('retailerCommission'),
+      chargesCollected: sum('chargesCollected'),
+    },
+    kept: r2(sum('kept') - tds),
   };
 };

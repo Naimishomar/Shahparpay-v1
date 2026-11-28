@@ -118,6 +118,8 @@ const earn = dayEarnings(
     stmt('MOVE_TO Charge 426820110000415', 'DR', 3.7),
     stmt('MOVE_TO Charge 426820110000416', 'DR', 3.7),
     stmt('Refund of Move to Charge 426820110000416', 'CR', 3.7),
+    stmt('MOVE_TO - 426820110000416', 'DR', 25000),
+    stmt('MOVE_TO Failed & Refund - 426820110000416', 'CR', 25000),
     stmt('TDS', 'DR', 0.02),
   ],
   [
@@ -128,12 +130,17 @@ const earn = dayEarnings(
   ],
 );
 const aepsRow = earn.services.find((r) => r.service === 'AEPS cash withdrawal');
-assert.equal(aepsRow.profit, -0.2, 'Icchhamati paid 7.80; we paid out 8.00: a loss, though the admin wallet got 1.00');
+assert.deepEqual(
+  [aepsRow.iccCount, aepsRow.iccAmount, aepsRow.iccEarned, aepsRow.portalCount, aepsRow.portalAmount, aepsRow.retailerCommission, aepsRow.kept],
+  [1, 2000, 7.8, 1, 2000, 6, 1.8],
+  'Icchhamati paid 7.80, the retailer got 6.00: we kept 1.80 (distributor left out)'
+);
 const payoutRow = earn.services.find((r) => r.service === 'Payout');
-assert.equal(payoutRow.charges, 3.7, 'a refunded charge is no cost');
-assert.equal(payoutRow.profit, 6.3, '₹10 fee without GST, less Icchhamati’s 3.70');
-assert.equal(earn.profit, 6.08, 'less the TDS Icchhamati withheld');
-assert.equal(earn.gap, -5.08, 'admin wallet credited 1.00 against a real 6.08');
+assert.equal(payoutRow.iccEarned, -3.7, 'a refunded charge is no cost');
+assert.equal(payoutRow.portalAmount, 1000, 'what the retailer moved, without our fee');
+assert.deepEqual([payoutRow.iccCount, payoutRow.iccAmount], [1, 1000], 'a payout Icchhamati reversed does not count');
+assert.equal(payoutRow.kept, 6.3, '₹10 fee without GST, less Icchhamati’s 3.70');
+assert.equal(earn.kept, 8.08, 'less the TDS Icchhamati withheld');
 
 // ---------------------------------------------------------- low-balance alert
 const w = (id, available) => ({ id, name: `W${id}`, available });

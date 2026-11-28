@@ -7,11 +7,11 @@ import { timeOf, todayIst, type OurTxn, type ViewProps } from './shared';
 type Entry = { id: number; wallet: string; date: string; details: string; label: string; ref: string; type: 'CR' | 'DR'; amount: number };
 type Kind = 'stuck_ours' | 'failed_ours' | 'amount' | 'missing_ours' | 'missing_theirs';
 type Issue = { kind: Kind; entry?: Entry; ours?: OurTxn };
-type ServiceEarning = { service: string; count: number; commission: number; charges: number; retailer: number; distributor: number; collected: number; profit: number; adminCredited: number };
-type Earnings = {
-    services: ServiceEarning[]; tds: number; profit: number; adminCredited: number; gap: number;
-    totals: { commission: number; charges: number; retailer: number; distributor: number; collected: number };
+type ServiceEarning = {
+    service: string; iccCount: number; iccAmount: number; iccEarned: number;
+    portalCount: number; portalAmount: number; retailerCommission: number; chargesCollected: number; kept: number;
 };
+type Earnings = { services: ServiceEarning[]; tds: number; kept: number; totals: Omit<ServiceEarning, 'service' | 'kept'> };
 type Result = {
     day: string; entries: number; principal: number; ours: number; matched: number; issues: Issue[];
     wallets: { id: number; name: string; entries: number; credits: number; debits: number; opening: number | null; closing: number | null }[];
@@ -21,67 +21,72 @@ type Result = {
 const money = (n: number) => (n < 0 ? `−${inr.format(-n)}` : inr.format(n));
 const tone = (n: number) => (n < 0 ? 'text-[var(--lp-danger)]' : n > 0 ? 'text-[var(--lp-positive)]' : 'text-muted-foreground');
 
-/** The day's real profit from Icchhamati, set beside what the admin wallet was credited. */
+const Tile = ({ label, value, lines, strong }: { label: string; value: string; lines: React.ReactNode[]; strong?: 'good' | 'bad' }) => (
+    <div className="bg-card p-5">
+        <p className="text-[13px] text-muted-foreground">{label}</p>
+        <p className={`lp-figure mt-2 text-[28px] leading-none tracking-[-0.02em] ${strong === 'bad' ? 'text-[var(--lp-danger)]' : strong === 'good' ? 'text-[var(--lp-positive)]' : 'text-foreground'}`}>{value}</p>
+        <div className="mt-3 space-y-1 text-[13px] text-muted-foreground">{lines.map((l, i) => <p key={i}>{l}</p>)}</div>
+    </div>
+);
+
+/** The day from the admin's side: through Icchhamati, through our portal, and what we kept. */
 const DayProfit = ({ e }: { e: Earnings }) => {
-    const cols: [keyof ServiceEarning, string][] = [
-        ['commission', 'Icchhamati commission'], ['charges', 'Icchhamati charges'], ['retailer', 'Paid to retailers'],
-        ['distributor', 'Paid to distributors'], ['collected', 'Charges we collected'], ['profit', 'Profit'], ['adminCredited', 'Admin wallet got'],
-    ];
-    const over = e.gap > 0.009;
-    const under = e.gap < -0.009;
+    const t = e.totals;
     return (
-        <Panel title="Day’s profit" description="What Icchhamati paid us, less what we paid retailers and distributors, plus the charges we collected (GST excluded). Set beside what the admin wallet was credited." flush>
-            <div className="grid gap-px border-b bg-border sm:grid-cols-3">
-                <div className="bg-card p-5">
-                    <p className="text-[13px] text-muted-foreground">Real profit</p>
-                    <p className={`lp-figure mt-2 text-[26px] leading-none tracking-[-0.02em] ${e.profit < 0 ? 'text-[var(--lp-danger)]' : 'text-foreground'}`}>{money(e.profit)}</p>
-                    <p className="mt-2 text-[12px] text-muted-foreground">From Icchhamati’s statement, after {inr.format(e.tds)} TDS</p>
-                </div>
-                <div className="bg-card p-5">
-                    <p className="text-[13px] text-muted-foreground">Credited to admin wallet</p>
-                    <p className="lp-figure mt-2 text-[26px] leading-none tracking-[-0.02em] text-foreground">{money(e.adminCredited)}</p>
-                    <p className="mt-2 text-[12px] text-muted-foreground">Worked out from the expected provider rate</p>
-                </div>
-                <div className={`p-5 ${over ? 'bg-[var(--lp-danger-soft)]' : 'bg-card'}`}>
-                    <p className="text-[13px] text-muted-foreground">Admin wallet adjustment</p>
-                    <p className={`lp-figure mt-2 text-[26px] leading-none tracking-[-0.02em] ${over ? 'text-[var(--lp-danger)]' : under ? 'text-[var(--lp-positive)]' : 'text-foreground'}`}>
-                        {over ? `−${inr.format(e.gap)}` : under ? `+${inr.format(-e.gap)}` : inr.format(0)}
-                    </p>
-                    <p className="mt-2 text-[12px] text-muted-foreground">
-                        {over ? 'Credited more than was earned: reduce the admin wallet by this.' : under ? 'Earned more than was credited: add this to the admin wallet.' : 'The admin wallet matches the real profit.'}
-                    </p>
-                </div>
+        <Panel title="Day’s profit" description="Admin view. Distributor commission is not counted." flush>
+            <div className="grid gap-px border-b bg-border md:grid-cols-3">
+                <Tile label="On Icchhamati" value={inr.format(t.iccAmount)} lines={[
+                    <><span className="lp-figure text-foreground">{t.iccCount}</span> transactions</>,
+                    <>Icchhamati paid us <span className={`lp-figure ${t.iccEarned < 0 ? 'text-[var(--lp-danger)]' : 'text-foreground'}`}>{money(t.iccEarned)}</span></>,
+                ]} />
+                <Tile label="On our portal" value={inr.format(t.portalAmount)} lines={[
+                    <><span className="lp-figure text-foreground">{t.portalCount}</span> retailer transactions</>,
+                    <>Retailer commission <span className="lp-figure text-foreground">{money(t.retailerCommission)}</span>{t.chargesCollected ? <>, charges taken <span className="lp-figure text-foreground">{money(t.chargesCollected)}</span></> : null}</>,
+                ]} />
+                <Tile label="We kept" value={money(e.kept)} strong={e.kept < 0 ? 'bad' : 'good'} lines={[
+                    <>Icchhamati paid − retailer commission{t.chargesCollected ? ' + charges taken' : ''}</>,
+                    e.tds ? <>After <span className="lp-figure">{inr.format(e.tds)}</span> TDS</> : null,
+                ].filter(Boolean)} />
             </div>
             <div className="overflow-x-auto">
                 <table className={TABLE}>
                     <thead>
                         <tr className={THEAD}>
                             <th className={TH}>Service</th>
-                            {cols.map(([, h]) => <th key={h} className={`${TH} text-right`}>{h}</th>)}
+                            <th className={`${TH} text-right`}>On Icchhamati</th>
+                            <th className={`${TH} text-right`}>Icchhamati paid us</th>
+                            <th className={`${TH} text-right`}>On our portal</th>
+                            <th className={`${TH} text-right`}>Retailer commission</th>
+                            <th className={`${TH} text-right`}>We kept</th>
                         </tr>
                     </thead>
                     <tbody>
                         {e.services.map((r) => (
                             <tr key={r.service} className={TR}>
-                                <td className={TD}><p className="text-foreground">{r.service}</p>{r.count > 0 && <p className="lp-figure text-[12px] text-muted-foreground">{r.count} with us</p>}</td>
-                                {cols.map(([k]) => (
-                                    <td key={k} className={`${TD} lp-figure text-right ${k === 'profit' ? tone(r.profit) : 'text-foreground'}`}>{Number(r[k]) ? money(Number(r[k])) : <span className="text-muted-foreground">—</span>}</td>
-                                ))}
+                                <td className={`${TD} text-foreground`}>{r.service}</td>
+                                <td className={`${TD} text-right`}><p className="lp-figure text-foreground">{r.iccAmount ? inr.format(r.iccAmount) : '—'}</p>{r.iccCount > 0 && <p className="lp-figure text-[12px] text-muted-foreground">{r.iccCount} txns</p>}</td>
+                                <td className={`${TD} lp-figure text-right ${tone(r.iccEarned)}`}>{r.iccEarned ? money(r.iccEarned) : '—'}</td>
+                                <td className={`${TD} text-right`}><p className="lp-figure text-foreground">{r.portalAmount ? inr.format(r.portalAmount) : '—'}</p>{r.portalCount > 0 && <p className="lp-figure text-[12px] text-muted-foreground">{r.portalCount} txns{r.chargesCollected ? ` · ${inr.format(r.chargesCollected)} charges` : ''}</p>}</td>
+                                <td className={`${TD} lp-figure text-right text-foreground`}>{r.retailerCommission ? money(r.retailerCommission) : '—'}</td>
+                                <td className={`${TD} lp-figure text-right font-medium ${tone(r.kept)}`}>{money(r.kept)}</td>
                             </tr>
                         ))}
-                        <tr className={TR}>
-                            <td className={`${TD} text-muted-foreground`}>TDS withheld by Icchhamati</td>
-                            <td colSpan={5} />
-                            <td className={`${TD} lp-figure text-right ${tone(-e.tds)}`}>{e.tds ? money(-e.tds) : '—'}</td>
-                            <td />
-                        </tr>
+                        {e.tds > 0 && (
+                            <tr className={TR}>
+                                <td className={`${TD} text-muted-foreground`}>TDS withheld by Icchhamati</td>
+                                <td colSpan={4} />
+                                <td className={`${TD} lp-figure text-right text-[var(--lp-danger)]`}>{money(-e.tds)}</td>
+                            </tr>
+                        )}
                     </tbody>
                     <tfoot>
                         <tr className="border-t font-medium">
                             <td className={`${TD} text-foreground`}>Total</td>
-                            {(['commission', 'charges', 'retailer', 'distributor', 'collected'] as const).map((k) => <td key={k} className={`${TD} lp-figure text-right text-foreground`}>{money(e.totals[k])}</td>)}
-                            <td className={`${TD} lp-figure text-right ${tone(e.profit)}`}>{money(e.profit)}</td>
-                            <td className={`${TD} lp-figure text-right text-foreground`}>{money(e.adminCredited)}</td>
+                            <td className={`${TD} lp-figure text-right text-foreground`}>{inr.format(t.iccAmount)}</td>
+                            <td className={`${TD} lp-figure text-right ${tone(t.iccEarned)}`}>{money(t.iccEarned)}</td>
+                            <td className={`${TD} lp-figure text-right text-foreground`}>{inr.format(t.portalAmount)}</td>
+                            <td className={`${TD} lp-figure text-right text-foreground`}>{money(t.retailerCommission)}</td>
+                            <td className={`${TD} lp-figure text-right ${tone(e.kept)}`}>{money(e.kept)}</td>
                         </tr>
                     </tfoot>
                 </table>
