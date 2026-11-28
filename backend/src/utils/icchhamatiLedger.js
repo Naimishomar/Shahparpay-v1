@@ -32,8 +32,10 @@ const RULES = [
   [/^(?<code>[A-Z]{2,5})\s*-\s*Commission\s+(?<ref>\S+)/, (g) => AEPS_CODES[g.code] || g.code, 'commission'],
   [/^Easebuzz Payment TxnID:\s*(?<ref>\S+)/i, () => 'Payment gateway', 'principal'],
   [/^(?<label>Account|Pan|Aadhar|Aadhaar) Verification\s*-\s*(?<ref>\S+)/i, (g) => `${g.label} verification`, 'charge'],
-  [/^(?<label>[A-Za-z ]+?) Failed & Refunded?\s*-\s*(?<ref>\S+)/i, (g) => g.label, 'refund'],
-  [/^(?<label>[A-Za-z ]+?) Commission\s*-\s*(?<ref>\S+)/i, (g) => g.label, 'commission'],
+  // "Bill Payment Failed & Refunded - X", "Recharge Failed & Refunded: X", "Recharge Failed & Refund Bill Payment - X".
+  [/^(?<label>[A-Za-z ]+?) Failed & Refund(?:ed)?\b.*?(?<ref>[A-Za-z0-9]{6,})?$/i, (g) => g.label, 'refund'],
+  [/^(?<label>[A-Za-z ]+?) Commission(?:\s*-\s*(?<ref>\S+))?$/i, (g) => g.label, 'commission'],
+  [/^(?<label>[A-Za-z ]+?) Charge\s*-?\s*(?<ref>[A-Za-z0-9]{6,})$/i, (g) => `${g.label} charge`, 'charge'],
   [/^(?<label>[A-Za-z ]+?)\s*-\s*(?<ref>[A-Za-z0-9]{6,})$/, (g) => g.label, 'principal'],
 ];
 
@@ -42,9 +44,10 @@ export const parseLedgerDetails = (details) => {
   if (/^TDS\b/i.test(text)) return { label: 'TDS', role: 'tds', ref: null };
   for (const [pattern, label, role] of RULES) {
     const m = text.match(pattern);
-    if (m) return { label: label(m.groups), role, ref: m.groups.ref };
+    if (m) return { label: label(m.groups), role, ref: m.groups.ref ?? null };
   }
-  if (/charge/i.test(text)) return { label: text, role: 'charge', ref: null };
+  // A whole word: "Recharge" is not a charge.
+  if (/\bcharge\b/i.test(text)) return { label: text, role: 'charge', ref: null };
   return { label: text || 'Entry', role: 'internal', ref: null };
 };
 

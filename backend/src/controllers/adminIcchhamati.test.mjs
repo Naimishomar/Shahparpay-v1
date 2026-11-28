@@ -54,6 +54,11 @@ assert.deepEqual(parsed('Refund of Move to Charge 426820110000415'), { label: 'P
 assert.deepEqual(parsed('Easebuzz Payment TxnID: PG7951472146370365'), { label: 'Payment gateway', role: 'principal', ref: 'PG7951472146370365' });
 assert.deepEqual(parsed('Account Verification - 426820110000415'), { label: 'Account verification', role: 'charge', ref: '426820110000415' });
 assert.equal(parsed('TDS').role, 'tds');
+// Older lines, seen on the Utility wallet: "Recharge" is not a charge.
+assert.deepEqual(parsed('Recharge Commission'), { label: 'Recharge', role: 'commission', ref: null });
+assert.deepEqual(parsed('Recharge Failed & Refunded: 67000320062'), { label: 'Recharge', role: 'refund', ref: '67000320062' });
+assert.deepEqual(parsed('Recharge Failed & Refund Bill Payment - 67000352093'), { label: 'Recharge', role: 'refund', ref: '67000352093' });
+assert.deepEqual(parsed('DMT Charge 02703211015895'), { label: 'DMT charge', role: 'charge', ref: '02703211015895' });
 assert.equal(parsed('VPA Credit Charge').role, 'charge');
 assert.deepEqual(parsed('Self Transfer from Primary Account'), { label: 'Self Transfer from Primary Account', role: 'internal', ref: null });
 
