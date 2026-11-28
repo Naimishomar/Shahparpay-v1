@@ -187,7 +187,7 @@ const r2 = (n) => Math.round(n * 100) / 100;
 export const dayEarnings = (entries, ours) => {
   const rows = {};
   const row = (service) =>
-    (rows[service] ||= { service, iccCount: 0, iccAmount: 0, iccEarned: 0, portalCount: 0, portalAmount: 0, retailerCommission: 0, chargesCollected: 0 });
+    (rows[service] ||= { service, iccCount: 0, iccAmount: 0, iccCommission: 0, iccCharges: 0, iccEarned: 0, portalCount: 0, portalAmount: 0, retailerCommission: 0, chargesCollected: 0 });
   let tds = 0;
 
   for (const e of entries) {
@@ -197,8 +197,9 @@ export const dayEarnings = (entries, ours) => {
       const r = row(serviceOfLabel(e.label));
       r.iccCount += 1;
       r.iccAmount += e.amount;
-    } else if (e.role === 'commission' || e.role === 'charge') row(serviceOfLabel(e.label)).iccEarned += sign * e.amount;
-    else if (e.role === 'refund' && /charge/i.test(e.label)) row(serviceOfLabel(e.label)).iccEarned += e.amount;
+    } else if (e.role === 'commission') row(serviceOfLabel(e.label)).iccCommission += sign * e.amount;
+    else if (e.role === 'charge') row(serviceOfLabel(e.label)).iccCharges -= sign * e.amount;
+    else if (e.role === 'refund' && /charge/i.test(e.label)) row(serviceOfLabel(e.label)).iccCharges -= e.amount;
     else if (e.role === 'refund') {
       // A failed transaction Icchhamati reversed did not happen.
       const r = row(serviceOfLabel(e.label));
@@ -217,6 +218,7 @@ export const dayEarnings = (entries, ours) => {
 
   const services = Object.values(rows)
     .map((r) => {
+      r.iccEarned = r.iccCommission - r.iccCharges;
       const out = Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === 'number' ? r2(v) : v]));
       out.kept = r2(r.iccEarned - r.retailerCommission + r.chargesCollected);
       return out;
@@ -232,6 +234,8 @@ export const dayEarnings = (entries, ours) => {
     totals: {
       iccCount: sum('iccCount'),
       iccAmount: sum('iccAmount'),
+      iccCommission: sum('iccCommission'),
+      iccCharges: sum('iccCharges'),
       iccEarned: sum('iccEarned'),
       portalCount: sum('portalCount'),
       portalAmount: sum('portalAmount'),

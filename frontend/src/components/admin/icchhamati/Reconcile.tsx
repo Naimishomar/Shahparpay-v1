@@ -8,7 +8,7 @@ type Entry = { id: number; wallet: string; date: string; details: string; label:
 type Kind = 'stuck_ours' | 'failed_ours' | 'amount' | 'missing_ours' | 'missing_theirs';
 type Issue = { kind: Kind; entry?: Entry; ours?: OurTxn };
 type ServiceEarning = {
-    service: string; iccCount: number; iccAmount: number; iccEarned: number;
+    service: string; iccCount: number; iccAmount: number; iccCommission: number; iccCharges: number; iccEarned: number;
     portalCount: number; portalAmount: number; retailerCommission: number; chargesCollected: number; kept: number;
 };
 type Earnings = { services: ServiceEarning[]; tds: number; kept: number; totals: Omit<ServiceEarning, 'service' | 'kept'> };
@@ -21,76 +21,98 @@ type Result = {
 const money = (n: number) => (n < 0 ? `−${inr.format(-n)}` : inr.format(n));
 const tone = (n: number) => (n < 0 ? 'text-[var(--lp-danger)]' : n > 0 ? 'text-[var(--lp-positive)]' : 'text-muted-foreground');
 
-const Tile = ({ label, value, lines, strong }: { label: string; value: string; lines: React.ReactNode[]; strong?: 'good' | 'bad' }) => (
-    <div className="bg-card p-5">
-        <p className="text-[13px] text-muted-foreground">{label}</p>
-        <p className={`lp-figure mt-2 text-[28px] leading-none tracking-[-0.02em] ${strong === 'bad' ? 'text-[var(--lp-danger)]' : strong === 'good' ? 'text-[var(--lp-positive)]' : 'text-foreground'}`}>{value}</p>
-        <div className="mt-3 space-y-1 text-[13px] text-muted-foreground">{lines.map((l, i) => <p key={i}>{l}</p>)}</div>
+const RETAILER = 'bg-sky-500';
+const ADMIN = 'bg-emerald-500';
+
+/** How one pot of money split between retailers and the admin; a loss shows as the admin's red end. */
+const SplitBar = ({ retailer, admin, tall }: { retailer: number; admin: number; tall?: boolean }) => {
+    const pot = Math.max(retailer + Math.max(admin, 0), 0.01);
+    return (
+        <div className={`flex w-full overflow-hidden rounded-full bg-muted ${tall ? 'h-3' : 'h-1.5'}`}>
+            <div className={`${RETAILER} transition-[width] duration-700`} style={{ width: `${(retailer / pot) * 100}%` }} />
+            {admin > 0 && <div className={`${ADMIN} transition-[width] duration-700`} style={{ width: `${(admin / pot) * 100}%` }} />}
+            {admin < 0 && <div className="w-1.5 flex-none bg-[var(--lp-danger)]" />}
+        </div>
+    );
+};
+
+const Who = ({ dot, label, value, share }: { dot: string; label: string; value: number; share?: number }) => (
+    <div className="flex items-center gap-2 text-sm">
+        <span aria-hidden className={`size-2.5 rounded-full ${dot}`} />
+        <span className="text-muted-foreground">{label}</span>
+        <span className={`lp-figure ml-auto ${value < 0 ? 'text-[var(--lp-danger)]' : 'text-foreground'}`}>{money(value)}</span>
+        {share !== undefined && <span className="lp-figure w-10 text-right text-[12px] text-muted-foreground">{share}%</span>}
     </div>
 );
 
-/** The day from the admin's side: through Icchhamati, through our portal, and what we kept. */
+const Step = ({ label, value, total, muted }: { label: string; value: number; total?: boolean; muted?: boolean }) => (
+    <div className={`flex justify-between gap-4 py-1.5 text-sm ${total ? 'border-t pt-2.5 font-medium text-foreground' : muted ? 'text-muted-foreground' : 'text-foreground'}`}>
+        <span>{label}</span>
+        <span className={`lp-figure ${total ? '' : value < 0 ? 'text-[var(--lp-danger)]' : ''}`}>{total ? money(value) : `${value < 0 ? '−' : '+'}${inr.format(Math.abs(value))}`}</span>
+    </div>
+);
+
+/** Who earned what on the day: the money Icchhamati paid, split between retailers and the admin. */
 const DayProfit = ({ e }: { e: Earnings }) => {
     const t = e.totals;
+    const earned = t.iccEarned + t.chargesCollected - e.tds;
+    const pot = t.retailerCommission + Math.max(e.kept, 0);
+    const pct = (n: number) => (pot > 0 ? Math.round((Math.max(n, 0) / pot) * 100) : 0);
+    const services = e.services.filter((r) => r.iccEarned || r.chargesCollected || r.retailerCommission);
+
     return (
-        <Panel title="Day’s profit" description="Admin view. Distributor commission is not counted." flush>
-            <div className="grid gap-px border-b bg-border md:grid-cols-3">
-                <Tile label="On Icchhamati" value={inr.format(t.iccAmount)} lines={[
-                    <><span className="lp-figure text-foreground">{t.iccCount}</span> transactions</>,
-                    <>Icchhamati paid us <span className={`lp-figure ${t.iccEarned < 0 ? 'text-[var(--lp-danger)]' : 'text-foreground'}`}>{money(t.iccEarned)}</span></>,
-                ]} />
-                <Tile label="On our portal" value={inr.format(t.portalAmount)} lines={[
-                    <><span className="lp-figure text-foreground">{t.portalCount}</span> retailer transactions</>,
-                    <>Retailer commission <span className="lp-figure text-foreground">{money(t.retailerCommission)}</span>{t.chargesCollected ? <>, charges taken <span className="lp-figure text-foreground">{money(t.chargesCollected)}</span></> : null}</>,
-                ]} />
-                <Tile label="We kept" value={money(e.kept)} strong={e.kept < 0 ? 'bad' : 'good'} lines={[
-                    <>Icchhamati paid − retailer commission{t.chargesCollected ? ' + charges taken' : ''}</>,
-                    e.tds ? <>After <span className="lp-figure">{inr.format(e.tds)}</span> TDS</> : null,
-                ].filter(Boolean)} />
+        <Panel title="Who earned what" description="The money Icchhamati paid us for the day, and how it split between retailers and the admin. Distributor commission is paused." flush>
+            <div className="grid gap-px bg-border lg:grid-cols-2">
+                <div className="bg-card p-5">
+                    <p className="text-[13px] text-muted-foreground">Admin kept</p>
+                    <p className={`lp-figure mt-2 text-[36px] leading-none tracking-[-0.02em] ${e.kept < 0 ? 'text-[var(--lp-danger)]' : 'text-[var(--lp-positive)]'}`}>{money(e.kept)}</p>
+                    <p className="mt-2 text-[13px] text-muted-foreground">
+                        {e.kept < 0 ? 'Retailers were paid more than we earned: the admin made a loss.' : <>out of <span className="lp-figure text-foreground">{money(earned)}</span> earned on <span className="lp-figure text-foreground">{t.iccCount}</span> transactions worth <span className="lp-figure text-foreground">{inr.format(t.iccAmount)}</span></>}
+                    </p>
+                    <div className="mt-5"><SplitBar retailer={t.retailerCommission} admin={e.kept} tall /></div>
+                    <div className="mt-4 space-y-2">
+                        <Who dot={RETAILER} label="Retailers got" value={t.retailerCommission} share={pct(t.retailerCommission)} />
+                        <Who dot={ADMIN} label="Admin kept" value={e.kept} share={pct(e.kept)} />
+                    </div>
+                </div>
+                <div className="bg-card p-5">
+                    <p className="mb-2 text-[13px] text-muted-foreground">How it adds up</p>
+                    <Step label="Commission from Icchhamati" value={t.iccCommission} />
+                    {t.iccCharges !== 0 && <Step label="Charges Icchhamati took" value={-t.iccCharges} />}
+                    {e.tds !== 0 && <Step label="TDS Icchhamati withheld" value={-e.tds} />}
+                    {t.chargesCollected !== 0 && <Step label="Charges we took from retailers (no GST)" value={t.chargesCollected} />}
+                    <Step label="Total earned" value={earned} total />
+                    <Step label="Commission paid to retailers" value={-t.retailerCommission} />
+                    <Step label="Admin kept" value={e.kept} total />
+                </div>
             </div>
-            <div className="overflow-x-auto">
-                <table className={TABLE}>
-                    <thead>
-                        <tr className={THEAD}>
-                            <th className={TH}>Service</th>
-                            <th className={`${TH} text-right`}>On Icchhamati</th>
-                            <th className={`${TH} text-right`}>Icchhamati paid us</th>
-                            <th className={`${TH} text-right`}>On our portal</th>
-                            <th className={`${TH} text-right`}>Retailer commission</th>
-                            <th className={`${TH} text-right`}>We kept</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {e.services.map((r) => (
-                            <tr key={r.service} className={TR}>
-                                <td className={`${TD} text-foreground`}>{r.service}</td>
-                                <td className={`${TD} text-right`}><p className="lp-figure text-foreground">{r.iccAmount ? inr.format(r.iccAmount) : '—'}</p>{r.iccCount > 0 && <p className="lp-figure text-[12px] text-muted-foreground">{r.iccCount} txns</p>}</td>
-                                <td className={`${TD} lp-figure text-right ${tone(r.iccEarned)}`}>{r.iccEarned ? money(r.iccEarned) : '—'}</td>
-                                <td className={`${TD} text-right`}><p className="lp-figure text-foreground">{r.portalAmount ? inr.format(r.portalAmount) : '—'}</p>{r.portalCount > 0 && <p className="lp-figure text-[12px] text-muted-foreground">{r.portalCount} txns{r.chargesCollected ? ` · ${inr.format(r.chargesCollected)} charges` : ''}</p>}</td>
-                                <td className={`${TD} lp-figure text-right text-foreground`}>{r.retailerCommission ? money(r.retailerCommission) : '—'}</td>
-                                <td className={`${TD} lp-figure text-right font-medium ${tone(r.kept)}`}>{money(r.kept)}</td>
-                            </tr>
-                        ))}
-                        {e.tds > 0 && (
-                            <tr className={TR}>
-                                <td className={`${TD} text-muted-foreground`}>TDS withheld by Icchhamati</td>
-                                <td colSpan={4} />
-                                <td className={`${TD} lp-figure text-right text-[var(--lp-danger)]`}>{money(-e.tds)}</td>
-                            </tr>
-                        )}
-                    </tbody>
-                    <tfoot>
-                        <tr className="border-t font-medium">
-                            <td className={`${TD} text-foreground`}>Total</td>
-                            <td className={`${TD} lp-figure text-right text-foreground`}>{inr.format(t.iccAmount)}</td>
-                            <td className={`${TD} lp-figure text-right ${tone(t.iccEarned)}`}>{money(t.iccEarned)}</td>
-                            <td className={`${TD} lp-figure text-right text-foreground`}>{inr.format(t.portalAmount)}</td>
-                            <td className={`${TD} lp-figure text-right text-foreground`}>{money(t.retailerCommission)}</td>
-                            <td className={`${TD} lp-figure text-right ${tone(e.kept)}`}>{money(e.kept)}</td>
-                        </tr>
-                    </tfoot>
-                </table>
-            </div>
+
+            {services.length > 0 && (
+                <div className="border-t">
+                    <p className="px-5 pt-4 text-[13px] text-muted-foreground">By service</p>
+                    <div className="divide-y">
+                        {services.map((r) => {
+                            const gap = r.iccCount && r.portalCount && Math.abs(r.iccAmount - r.portalAmount) >= 1;
+                            return (
+                                <div key={r.service} className="grid gap-2 px-5 py-3.5 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.2fr)] md:items-center md:gap-6">
+                                    <div className="min-w-0">
+                                        <p className="text-sm text-foreground">{r.service}</p>
+                                        <p className="lp-figure text-[12px] text-muted-foreground">
+                                            {r.iccCount || r.portalCount ? `${Math.max(r.iccCount, r.portalCount)} txns` : 'No transactions'}{r.iccAmount || r.portalAmount ? ` · ${inr.format(Math.max(r.iccAmount, r.portalAmount))}` : ''}
+                                        </p>
+                                        {gap ? <p className="lp-figure text-[12px] text-amber-700 dark:text-amber-400">Icchhamati {inr.format(r.iccAmount)} vs portal {inr.format(r.portalAmount)}</p> : null}
+                                    </div>
+                                    <SplitBar retailer={r.retailerCommission} admin={r.kept} />
+                                    <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-[13px] md:justify-end">
+                                        <span className="text-muted-foreground">Retailers <span className="lp-figure text-foreground">{money(r.retailerCommission)}</span></span>
+                                        <span className="text-muted-foreground">Admin <span className={`lp-figure font-medium ${r.kept < 0 ? 'text-[var(--lp-danger)]' : 'text-[var(--lp-positive)]'}`}>{money(r.kept)}</span></span>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
         </Panel>
     );
 };

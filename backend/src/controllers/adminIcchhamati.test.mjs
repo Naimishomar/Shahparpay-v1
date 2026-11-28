@@ -137,6 +137,7 @@ assert.deepEqual(
 );
 const payoutRow = earn.services.find((r) => r.service === 'Payout');
 assert.equal(payoutRow.iccEarned, -3.7, 'a refunded charge is no cost');
+assert.deepEqual([payoutRow.iccCommission, payoutRow.iccCharges], [0, 3.7]);
 assert.equal(payoutRow.portalAmount, 1000, 'what the retailer moved, without our fee');
 assert.deepEqual([payoutRow.iccCount, payoutRow.iccAmount], [1, 1000], 'a payout Icchhamati reversed does not count');
 assert.equal(payoutRow.kept, 6.3, '₹10 fee without GST, less Icchhamati’s 3.70');
