@@ -154,7 +154,9 @@ export const getBbpsCommissionRule = (service) => {
   if (value.includes('loan') || value.includes('emi')) return { kind: 'flat', value: 2 };
   if (value.includes('insurance')) return { kind: 'flat', value: 2 };
   if (value.includes('fastag')) return { kind: 'percent', value: 0.05 };
-  return { kind: 'percent', value: 1 };
+  // Icchhamati pays a flat ₹2 a bill, so a percentage here paid out more than it
+  // earned on any bill above ₹200. Flat ₹1 keeps ₹1 a bill whatever the amount.
+  return { kind: 'flat', value: 1 };
 };
 
 export const getBbpsCommission = (amount, service) => {

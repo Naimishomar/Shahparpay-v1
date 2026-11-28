@@ -78,3 +78,14 @@ assert.strictEqual(getDistributorCommission('ITR', 600), 25);
 assert.strictEqual(getDistributorCommission('GST_REGISTRATION', 600), 0);
 
 console.log('commission rate card: all assertions passed');
+
+// Icchhamati pays a flat ₹2 per bill. "Other" billers must pay the retailer less
+// than that on any bill, however large, or every big bill is a loss.
+{
+  const { getBbpsCommission } = await import('./wallet.util.js');
+  for (const amount of [100, 1000, 10000, 100000]) {
+    assert.ok(getBbpsCommission(amount, 'other') < 2, `other biller on ₹${amount} pays the retailer ₹2 or more`);
+  }
+  assert.strictEqual(getBbpsCommission(1000, 'other'), 1);
+}
+console.log('other billers: below what Icchhamati pays on every bill');
