@@ -1,7 +1,7 @@
 // Run: node src/controllers/adminIcchhamati.test.mjs
 import assert from 'node:assert';
 import { toWallet, toLedgerRow, getWallets, getWalletLedger, getProviderUpiCwHistory, reconcileDay, getStatusCheck, setLowBalanceAlert } from './adminIcchhamati.controller.js';
-import { parseLedgerDetails, pickMatch } from '../utils/icchhamatiLedger.js';
+import { parseLedgerDetails, pickMatch, dayEarnings } from '../utils/icchhamatiLedger.js';
 import { lowBalanceChanges } from '../workers/icchhamatiBalance.worker.js';
 
 // Shape as the live /api/accounts answers.
@@ -107,6 +107,33 @@ assert.equal(
   reconcileDay({ day: '2026-11-28', entries: [], candidates: [], ours: [t('late', 'SUCCESS', 1, { createdAt: '2026-11-28T18:25:00Z' })], now: Date.parse('2026-11-30T00:00:00Z') }).issues.length,
   0
 );
+
+// ------------------------------------------------------------- day's profit
+const stmt = (details, type, amount) => ({ ...parseLedgerDetails(details), details, type, amount });
+const earn = dayEarnings(
+  [
+    stmt('CW - Transaction 568948004766', 'CR', 2000),
+    stmt('CW - Commission 568948004766', 'CR', 7.8),
+    stmt('MOVE_TO - 426820110000415', 'DR', 1000),
+    stmt('MOVE_TO Charge 426820110000415', 'DR', 3.7),
+    stmt('MOVE_TO Charge 426820110000416', 'DR', 3.7),
+    stmt('Refund of Move to Charge 426820110000416', 'CR', 3.7),
+    stmt('TDS', 'DR', 0.02),
+  ],
+  [
+    // ₹2,000 withdrawal: retailer 0.30%, distributor 0.10% (₹1.96 net + ₹0.04 TDS), admin credited from the assumed 0.45%.
+    { type: 'AEPS_WITHDRAWAL', amount: 2000, commissions: { retailerEarned: 6, distributorEarned: 1.96, distributorTds: 0.04, adminEarned: 1 } },
+    // Settlement: ₹10 fee + ₹1.80 GST on top of the ₹1,000 transfer.
+    { type: 'AEPS_SETTLEMENT', amount: 1011.8, commissions: {}, metadata: { fee: 11.8, gstAmount: 1.8 } },
+  ],
+);
+const aepsRow = earn.services.find((r) => r.service === 'AEPS cash withdrawal');
+assert.equal(aepsRow.profit, -0.2, 'Icchhamati paid 7.80; we paid out 8.00: a loss, though the admin wallet got 1.00');
+const payoutRow = earn.services.find((r) => r.service === 'Payout');
+assert.equal(payoutRow.charges, 3.7, 'a refunded charge is no cost');
+assert.equal(payoutRow.profit, 6.3, '₹10 fee without GST, less Icchhamati’s 3.70');
+assert.equal(earn.profit, 6.08, 'less the TDS Icchhamati withheld');
+assert.equal(earn.gap, -5.08, 'admin wallet credited 1.00 against a real 6.08');
 
 // ---------------------------------------------------------- low-balance alert
 const w = (id, available) => ({ id, name: `W${id}`, available });

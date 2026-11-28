@@ -1,15 +1,93 @@
 import { useState } from 'react';
 import { CheckCircle2, Loader2, ScanSearch } from 'lucide-react';
-import { BUTTON, FIELD, inr, serviceLabel, useApiGet } from '../../distributor/shared';
+import { BUTTON, FIELD, TABLE, TD, TH, THEAD, TR, inr, serviceLabel, useApiGet } from '../../distributor/shared';
 import { Panel, StatStrip, StatusDot } from '../../distributor/ui';
 import { timeOf, todayIst, type OurTxn, type ViewProps } from './shared';
 
 type Entry = { id: number; wallet: string; date: string; details: string; label: string; ref: string; type: 'CR' | 'DR'; amount: number };
 type Kind = 'stuck_ours' | 'failed_ours' | 'amount' | 'missing_ours' | 'missing_theirs';
 type Issue = { kind: Kind; entry?: Entry; ours?: OurTxn };
+type ServiceEarning = { service: string; count: number; commission: number; charges: number; retailer: number; distributor: number; collected: number; profit: number; adminCredited: number };
+type Earnings = {
+    services: ServiceEarning[]; tds: number; profit: number; adminCredited: number; gap: number;
+    totals: { commission: number; charges: number; retailer: number; distributor: number; collected: number };
+};
 type Result = {
     day: string; entries: number; principal: number; ours: number; matched: number; issues: Issue[];
-    wallets: { id: number; name: string; entries: number; credits: number; debits: number }[];
+    wallets: { id: number; name: string; entries: number; credits: number; debits: number; opening: number | null; closing: number | null }[];
+    earnings: Earnings;
+};
+
+const money = (n: number) => (n < 0 ? `−${inr.format(-n)}` : inr.format(n));
+const tone = (n: number) => (n < 0 ? 'text-[var(--lp-danger)]' : n > 0 ? 'text-[var(--lp-positive)]' : 'text-muted-foreground');
+
+/** The day's real profit from Icchhamati, set beside what the admin wallet was credited. */
+const DayProfit = ({ e }: { e: Earnings }) => {
+    const cols: [keyof ServiceEarning, string][] = [
+        ['commission', 'Icchhamati commission'], ['charges', 'Icchhamati charges'], ['retailer', 'Paid to retailers'],
+        ['distributor', 'Paid to distributors'], ['collected', 'Charges we collected'], ['profit', 'Profit'], ['adminCredited', 'Admin wallet got'],
+    ];
+    const over = e.gap > 0.009;
+    const under = e.gap < -0.009;
+    return (
+        <Panel title="Day’s profit" description="What Icchhamati paid us, less what we paid retailers and distributors, plus the charges we collected (GST excluded). Set beside what the admin wallet was credited." flush>
+            <div className="grid gap-px border-b bg-border sm:grid-cols-3">
+                <div className="bg-card p-5">
+                    <p className="text-[13px] text-muted-foreground">Real profit</p>
+                    <p className={`lp-figure mt-2 text-[26px] leading-none tracking-[-0.02em] ${e.profit < 0 ? 'text-[var(--lp-danger)]' : 'text-foreground'}`}>{money(e.profit)}</p>
+                    <p className="mt-2 text-[12px] text-muted-foreground">From Icchhamati’s statement, after {inr.format(e.tds)} TDS</p>
+                </div>
+                <div className="bg-card p-5">
+                    <p className="text-[13px] text-muted-foreground">Credited to admin wallet</p>
+                    <p className="lp-figure mt-2 text-[26px] leading-none tracking-[-0.02em] text-foreground">{money(e.adminCredited)}</p>
+                    <p className="mt-2 text-[12px] text-muted-foreground">Worked out from the expected provider rate</p>
+                </div>
+                <div className={`p-5 ${over ? 'bg-[var(--lp-danger-soft)]' : 'bg-card'}`}>
+                    <p className="text-[13px] text-muted-foreground">Admin wallet adjustment</p>
+                    <p className={`lp-figure mt-2 text-[26px] leading-none tracking-[-0.02em] ${over ? 'text-[var(--lp-danger)]' : under ? 'text-[var(--lp-positive)]' : 'text-foreground'}`}>
+                        {over ? `−${inr.format(e.gap)}` : under ? `+${inr.format(-e.gap)}` : inr.format(0)}
+                    </p>
+                    <p className="mt-2 text-[12px] text-muted-foreground">
+                        {over ? 'Credited more than was earned: reduce the admin wallet by this.' : under ? 'Earned more than was credited: add this to the admin wallet.' : 'The admin wallet matches the real profit.'}
+                    </p>
+                </div>
+            </div>
+            <div className="overflow-x-auto">
+                <table className={TABLE}>
+                    <thead>
+                        <tr className={THEAD}>
+                            <th className={TH}>Service</th>
+                            {cols.map(([, h]) => <th key={h} className={`${TH} text-right`}>{h}</th>)}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {e.services.map((r) => (
+                            <tr key={r.service} className={TR}>
+                                <td className={TD}><p className="text-foreground">{r.service}</p>{r.count > 0 && <p className="lp-figure text-[12px] text-muted-foreground">{r.count} with us</p>}</td>
+                                {cols.map(([k]) => (
+                                    <td key={k} className={`${TD} lp-figure text-right ${k === 'profit' ? tone(r.profit) : 'text-foreground'}`}>{Number(r[k]) ? money(Number(r[k])) : <span className="text-muted-foreground">—</span>}</td>
+                                ))}
+                            </tr>
+                        ))}
+                        <tr className={TR}>
+                            <td className={`${TD} text-muted-foreground`}>TDS withheld by Icchhamati</td>
+                            <td colSpan={5} />
+                            <td className={`${TD} lp-figure text-right ${tone(-e.tds)}`}>{e.tds ? money(-e.tds) : '—'}</td>
+                            <td />
+                        </tr>
+                    </tbody>
+                    <tfoot>
+                        <tr className="border-t font-medium">
+                            <td className={`${TD} text-foreground`}>Total</td>
+                            {(['commission', 'charges', 'retailer', 'distributor', 'collected'] as const).map((k) => <td key={k} className={`${TD} lp-figure text-right text-foreground`}>{money(e.totals[k])}</td>)}
+                            <td className={`${TD} lp-figure text-right ${tone(e.profit)}`}>{money(e.profit)}</td>
+                            <td className={`${TD} lp-figure text-right text-foreground`}>{money(e.adminCredited)}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </Panel>
+    );
 };
 
 /** Each kind of difference, said as what happened and what to do about it. Most urgent first. */
@@ -72,11 +150,13 @@ const Reconcile = ({ token, onOpenTransactions }: ViewProps) => {
             {data && (
                 <>
                     <StatStrip items={[
-                        { label: 'Icchhamati entries', value: String(data.entries), hint: `${data.principal} transactions, rest commission and charges` },
+                        { label: 'Icchhamati transactions', value: String(data.principal) },
                         { label: 'Our Icchhamati transactions', value: String(data.ours), hint: 'Successful, same day' },
                         { label: 'Matched', value: String(data.matched) },
                         { label: 'Need attention', value: String(data.issues.length), hint: data.issues.length ? 'Listed below' : 'All clear' },
                     ]} />
+
+                    <DayProfit e={data.earnings} />
 
                     {data.issues.length === 0 ? (
                         <Panel>
@@ -92,14 +172,23 @@ const Reconcile = ({ token, onOpenTransactions }: ViewProps) => {
                         );
                     })}
 
-                    <Panel title="By wallet" flush>
-                        <div className="divide-y">
-                            {data.wallets.map((w) => (
-                                <div key={w.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
-                                    <span className="text-foreground">{w.name} <span className="text-muted-foreground">· {w.entries} entries</span></span>
-                                    <span className="lp-figure flex gap-6"><span className="text-[var(--lp-positive)]">+{inr.format(w.credits)}</span><span className="text-foreground">−{inr.format(w.debits)}</span></span>
-                                </div>
-                            ))}
+                    <Panel title="Wallets on the day" description="Money in and out of each Icchhamati wallet, from its own statement. In minus Out is how far the balance moved." flush>
+                        <div className="overflow-x-auto">
+                            <table className={TABLE}>
+                                <thead><tr className={THEAD}>{['Wallet', 'Opening', 'Money in', 'Money out', 'Net', 'Closing'].map((h) => <th key={h} className={`${TH} ${h === 'Wallet' ? '' : 'text-right'}`}>{h}</th>)}</tr></thead>
+                                <tbody>
+                                    {data.wallets.map((w) => (
+                                        <tr key={w.id} className={TR}>
+                                            <td className={TD}><p className="text-foreground">{w.name}</p><p className="text-[12px] text-muted-foreground">{w.entries} entries</p></td>
+                                            <td className={`${TD} lp-figure text-right text-muted-foreground`}>{w.opening === null ? '—' : inr.format(w.opening)}</td>
+                                            <td className={`${TD} lp-figure text-right text-[var(--lp-positive)]`}>+{inr.format(w.credits)}</td>
+                                            <td className={`${TD} lp-figure text-right text-foreground`}>−{inr.format(w.debits)}</td>
+                                            <td className={`${TD} lp-figure text-right ${tone(w.credits - w.debits)}`}>{w.credits - w.debits >= 0 ? '+' : ''}{money(w.credits - w.debits)}</td>
+                                            <td className={`${TD} lp-figure text-right text-foreground`}>{w.closing === null ? '—' : inr.format(w.closing)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
                         </div>
                     </Panel>
                 </>

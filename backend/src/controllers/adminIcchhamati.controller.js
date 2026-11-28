@@ -16,6 +16,7 @@ import {
   refVariants,
   pickMatch,
   sentAmount,
+  dayEarnings,
   TIME_MATCH,
   TIME_MATCH_TYPES,
 } from '../utils/icchhamatiLedger.js';
@@ -469,7 +470,8 @@ export const reconcileDay = ({ day, entries, candidates, ours, now = Date.now() 
 export const reconcileFor = async (day) => {
   const { wallets, entries } = await fetchDayStatement(day);
   const start = istDate(`${day} 00:00:00`);
-  const [candidates, ours] = await Promise.all([
+  const dayRange = { $gte: start, $lt: new Date(start.getTime() + DAY_MS) };
+  const [candidates, ours, earned] = await Promise.all([
     candidatesFor(entries.filter((e) => e.role === 'principal')),
     Transaction.find({
       createdAt: { $gte: start, $lt: new Date(start.getTime() + DAY_MS) },
@@ -479,6 +481,10 @@ export const reconcileFor = async (day) => {
     })
       .select(OUR_FIELDS)
       .populate('userId', 'name retailerId businessName')
+      .lean(),
+    // Every Icchhamati transaction that earned or cost something, enquiries and verifications included.
+    Transaction.find({ createdAt: dayRange, status: 'SUCCESS', 'metadata.provider': /^icchhamati$/i })
+      .select('type amount commissions metadata.fee metadata.gstAmount metadata.dmtFee metadata.dmtGst')
       .lean(),
   ]);
   const { matched, issues } = reconcileDay({ day, entries, candidates, ours });
@@ -493,6 +499,9 @@ export const reconcileFor = async (day) => {
         entries: mine.length,
         credits: sum(mine, 'CR'),
         debits: sum(mine, 'DR'),
+        // Lines arrive newest first.
+        opening: mine.length ? mine[mine.length - 1].preBalance : null,
+        closing: mine.length ? mine[0].balance : null,
       };
     }),
     entries: entries.length,
@@ -500,6 +509,7 @@ export const reconcileFor = async (day) => {
     ours: ours.length,
     matched,
     issues,
+    earnings: dayEarnings(entries, earned),
   };
 };
 

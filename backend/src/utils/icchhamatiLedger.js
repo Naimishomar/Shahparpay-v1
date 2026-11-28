@@ -139,3 +139,89 @@ export const pickMatch = (entry, txns, used = new Set()) => {
     .filter((t) => types.includes(t.type) && gap(t) <= window && (!principal || sameAmount(t)))
     .sort((a, b) => gap(a) - gap(b))[0] || null;
 };
+
+/** Our transaction types under the service name the statement uses. */
+const SERVICE_OF_TYPE = {
+  AEPS_WITHDRAWAL: 'AEPS cash withdrawal',
+  AEPS_DEPOSIT: 'AEPS cash deposit',
+  AEPS_MINI_STATEMENT: 'AEPS mini statement',
+  AEPS_BALANCE_ENQUIRY: 'AEPS balance enquiry',
+  AADHAAR_PAY: 'Aadhaar Pay',
+  MATM: 'Micro ATM',
+  UPI_CASH_WITHDRAWAL: 'UPI cash withdrawal',
+  BILL_PAYMENT: 'Bill Payment',
+  RECHARGE: 'Recharge',
+  AEPS_SETTLEMENT: 'Payout',
+  DMT: 'Payout',
+  PG_COLLECTION: 'Payment gateway',
+  ACCOUNT_VERIFICATION: 'Account verification',
+};
+
+/** Statement labels folded onto one service: a payout's charge is the payout's cost. */
+const serviceOfLabel = (label) => {
+  if (label === 'Payout charge') return 'Payout';
+  if (/^(Mobile|DTH) Recharge$/i.test(label)) return 'Recharge';
+  return label;
+};
+
+/** What we charged the retailer for a transaction, GST excluded (that is owed, not earned). */
+export const chargeCollected = (t) => {
+  const m = t.metadata || {};
+  if (t.type === 'AEPS_SETTLEMENT') return Number(m.fee || 0) - Number(m.gstAmount || 0);
+  if (t.type === 'DMT') return m.dmtFee !== undefined ? Number(m.dmtFee) : Number(t.commissions?.chargeDeducted || 0) - Number(m.dmtGst || 0);
+  if (t.type === 'ACCOUNT_VERIFICATION') return Number(t.amount || 0);
+  return Number(t.commissions?.chargeDeducted || 0);
+};
+
+const r2 = (n) => Math.round(n * 100) / 100;
+
+/**
+ * One day's real profit, per service: what Icchhamati paid us (commission less
+ * the charges it took), less what we paid retailers and distributors, plus the
+ * charges we collected. Set beside what the admin wallet was credited, which is
+ * worked out from an assumed provider rate rather than from this statement.
+ */
+export const dayEarnings = (entries, ours) => {
+  const rows = {};
+  const row = (service) => (rows[service] ||= { service, commission: 0, charges: 0, retailer: 0, distributor: 0, collected: 0, adminCredited: 0, count: 0 });
+  let tds = 0;
+
+  for (const e of entries) {
+    if (e.role === 'tds') tds += e.type === 'DR' ? e.amount : -e.amount;
+    else if (e.role === 'commission') row(serviceOfLabel(e.label)).commission += e.type === 'CR' ? e.amount : -e.amount;
+    else if (e.role === 'charge') row(serviceOfLabel(e.label)).charges += e.type === 'DR' ? e.amount : -e.amount;
+    else if (e.role === 'refund' && /charge/i.test(e.label)) row(serviceOfLabel(e.label)).charges -= e.amount;
+  }
+
+  for (const t of ours) {
+    const c = t.commissions || {};
+    const r = row(SERVICE_OF_TYPE[t.type] || t.type);
+    r.count += 1;
+    r.retailer += Number(c.retailerEarned || 0);
+    r.distributor += Number(c.distributorEarned || 0) + Number(c.distributorTds || 0);
+    r.collected += chargeCollected(t);
+    r.adminCredited += Number(c.adminEarned || 0);
+  }
+
+  const list = Object.values(rows)
+    .map((r) => {
+      const out = Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === 'number' ? r2(v) : v]));
+      out.profit = r2(r.commission - r.charges - r.retailer - r.distributor + r.collected);
+      return out;
+    })
+    .filter((r) => r.count || r.commission || r.charges)
+    .sort((a, b) => b.commission + b.collected - (a.commission + a.collected));
+
+  const sum = (k) => r2(list.reduce((a, r) => a + r[k], 0));
+  const profit = r2(sum('profit') - tds);
+  const adminCredited = sum('adminCredited');
+  return {
+    services: list,
+    tds: r2(tds),
+    totals: { commission: sum('commission'), charges: sum('charges'), retailer: sum('retailer'), distributor: sum('distributor'), collected: sum('collected') },
+    profit,
+    adminCredited,
+    // Positive: the admin wallet was credited more than was really earned.
+    gap: r2(adminCredited - profit),
+  };
+};
