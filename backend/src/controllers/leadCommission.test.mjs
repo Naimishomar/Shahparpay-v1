@@ -29,11 +29,12 @@ await payLeadCommission({ ...lead, executive_status: 'PENDING' });
 await payLeadCommission({ ...lead, executive_status: 'NOT_APPROVED' });
 assert.strictEqual(rows.length, 0);
 
-// Approved credit card: ₹500 retailer, ₹20 partner (2% TDS each), admin keeps ₹680 of ₹1,200.
+// Approved credit card: ₹500 retailer (2% TDS). Distributor commission is paused
+// (PAY_DISTRIBUTORS), so the ₹20 partner share stays with the admin: ₹700 of ₹1,200.
 await payLeadCommission({ ...lead, executive_status: 'Approved' });
 assert.strictEqual(credits.Retailer, 490);
-assert.strictEqual(credits.Distributor, 19.6);
-assert.strictEqual(credits.admin, 680);
+assert.strictEqual(credits.Distributor || 0, 0, 'no distributor credit while paused');
+assert.strictEqual(credits.admin, 700);
 assert.strictEqual(rows.length, 1);
 assert.strictEqual(rows[0].amount, 0);
 assert.strictEqual(rows[0].type, 'LEAD');

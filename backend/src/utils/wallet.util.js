@@ -258,15 +258,24 @@ const tdsOn = (gross) => formatAmount(gross * commissionTdsRate());
  *
  * `session` is optional so callers outside a Mongo transaction can use it.
  */
+/**
+ * Distributor commission is paused (admin's call, 28 Nov 2026): every service
+ * settles through settleCommissions, so nothing is paid to distributors and
+ * their share stays with the admin. Set back to true to resume; the rates in
+ * getDistributorCommission and LEAD_RATES are kept for that.
+ */
+export const PAY_DISTRIBUTORS = false;
+
 export const settleCommissions = async ({
   session = null,
   retailerId,
   retailerGross = 0,
-  distributorGross = 0,
+  distributorGross: requestedDistributorGross = 0,
   pool = 0,
   retailerWallet = MainWallet,
   distributorWallet = MainWallet,
 }) => {
+  const distributorGross = PAY_DISTRIBUTORS ? requestedDistributorGross : 0;
   const opts = { upsert: true, session };
   const retailerTds = tdsOn(retailerGross);
   const retailerNet = formatAmount(retailerGross - retailerTds);
