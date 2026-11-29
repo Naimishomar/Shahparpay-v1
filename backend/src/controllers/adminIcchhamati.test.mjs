@@ -157,7 +157,7 @@ assert.equal(state.crossed.length, 0, 'one alert per drop, not one every ten min
 state = lowBalanceChanges([w(1, 1500)], { thresholds: { 1: 1000 }, alerted: state.alerted });
 assert.deepEqual(state.alerted, {}, 'back above the line re-arms the alert');
 
-// Side by side: principal and commission of one recharge both point at it; a
+// Side by side: principal and commission of one recharge share one row; a
 // transaction no line claims still shows, alone.
 {
   const recharge = { _id: 'r1', transactionId: 'T1', type: 'RECHARGE', amount: 100, createdAt: new Date('2026-11-28T04:30:10Z'), metadata: { caNumber: '9876543210' } };
@@ -168,7 +168,26 @@ assert.deepEqual(state.alerted, {}, 'back above the line re-arms the alert');
     candidates: [recharge],
     ours: [recharge, lonely],
   });
-  assert.deepEqual(rows.map((r) => [r.entry?.id ?? null, r.txn?.transactionId ?? null]), [[1, 'T1'], [2, 'T1'], [3, null], [null, 'T2']]);
+  assert.deepEqual(rows.map((r) => [r.entries.map((e) => e.id), r.txn?.transactionId ?? null]), [[[1, 2], 'T1'], [[3], null], [[], 'T2']]);
+}
+
+// AEPS: Icchhamati's own id is in none of our records. The commission follows
+// its principal by that id, not whichever withdrawal sits nearest in time.
+{
+  const cw = (id, amount, iso) => ({ _id: id, transactionId: id, type: 'AEPS_WITHDRAWAL', amount, createdAt: new Date(iso), metadata: {} });
+  const a = cw('A', 1000, '2026-11-28T04:14:00Z');
+  const b = cw('B', 2000, '2026-11-28T04:15:00Z');
+  const line = (id, details, amount, date) => ({ id, ...parseLedgerDetails(details), details, type: 'CR', amount, date });
+  const rows = pairDay({
+    entries: [
+      line(4, 'CW - Commission 111', 3, '2026-11-28 09:45:10'),
+      line(3, 'CW - Transaction 222', 2000, '2026-11-28 09:45:05'),
+      line(2, 'CW - Transaction 111', 1000, '2026-11-28 09:44:05'),
+    ],
+    candidates: [a, b],
+    ours: [a, b],
+  });
+  assert.deepEqual(rows.map((r) => [r.txn.transactionId, r.entries.map((e) => e.id)]), [['B', [3]], ['A', [2, 4]]]);
 }
 
 // Admin only.

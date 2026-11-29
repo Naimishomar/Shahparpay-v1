@@ -531,20 +531,39 @@ export const getReconciliation = async (req, res) => {
  * Every statement line of a day beside the transaction of ours it is about,
  * then our Icchhamati transactions no line claimed. Pure, for tests.
  * A principal line claims a transaction once; its commission, charge and refund
- * lines may point at the same one.
+ * lines join the same row, principal first, so one transaction is one row.
  */
 export const pairDay = ({ entries, candidates, ours }) => {
   const used = new Set();
-  const rows = entries.map((e) => {
-    const t = pickMatch(e, candidates, e.role === 'principal' ? used : new Set());
-    if (t && e.role === 'principal') used.add(String(t._id));
-    return { entry: e, txn: t || null };
-  });
-  const claimed = new Set(rows.filter((r) => r.txn).map((r) => String(r.txn._id)));
-  const only = ours
-    .filter((t) => !claimed.has(String(t._id)))
-    .map((t) => ({ entry: null, txn: t }));
-  const at = (r) => (r.entry ? istDate(r.entry.date)?.getTime() : new Date(r.txn.createdAt).getTime()) || 0;
+  const byTxn = new Map();
+  const byRef = new Map();
+  const rows = [];
+  // Principal lines first, so a commission finds the transaction its principal claimed.
+  const ordered = [...entries].sort((a, b) => (a.role === 'principal' ? 0 : 1) - (b.role === 'principal' ? 0 : 1));
+  for (const e of ordered) {
+    // A commission carries its principal's reference: same transaction, no guessing by time.
+    const t =
+      (e.role !== 'principal' && e.ref && byRef.get(String(e.ref))) ||
+      pickMatch(e, candidates, e.role === 'principal' ? used : new Set());
+    if (!t) {
+      rows.push({ entries: [e], txn: null });
+      continue;
+    }
+    if (e.role === 'principal') {
+      used.add(String(t._id));
+      if (e.ref) byRef.set(String(e.ref), t);
+    }
+    const key = String(t._id);
+    if (byTxn.has(key)) byTxn.get(key).entries.push(e);
+    else {
+      const row = { entries: [e], txn: t };
+      byTxn.set(key, row);
+      rows.push(row);
+    }
+  }
+  const only = ours.filter((t) => !byTxn.has(String(t._id))).map((t) => ({ entries: [], txn: t }));
+  const at = (r) =>
+    (r.entries.length ? istDate(r.entries[0].date)?.getTime() : new Date(r.txn.createdAt).getTime()) || 0;
   // Newest first, as the statement reads.
   return [...rows, ...only].sort((a, b) => at(b) - at(a));
 };
@@ -580,19 +599,19 @@ export const getSideBySide = async (req, res) => {
       success: true,
       data: {
         day,
-        rows: rows.map(({ entry, txn }) => ({
-          entry: entry && {
-            id: entry.id,
-            wallet: entry.wallet,
-            date: entry.date,
-            details: entry.details,
-            label: entry.label,
-            role: entry.role,
-            ref: entry.ref,
-            type: entry.type,
-            amount: entry.amount,
-            balance: entry.balance,
-          },
+        rows: rows.map(({ entries: lines, txn }) => ({
+          entries: lines.map((e) => ({
+            id: e.id,
+            wallet: e.wallet,
+            date: e.date,
+            details: e.details,
+            label: e.label,
+            role: e.role,
+            ref: e.ref,
+            type: e.type,
+            amount: e.amount,
+            balance: e.balance,
+          })),
           ours: txn && {
             ...toOurs(txn),
             wallet: txn.userId ? balances.get(String(txn.userId._id))?.get(String(txn.transactionId)) ?? null : null,
