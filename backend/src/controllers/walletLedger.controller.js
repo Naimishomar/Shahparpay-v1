@@ -263,6 +263,95 @@ const typeDeltas = (tx) => {
   return { main: round2(-amount + net), aeps: 0 };
 };
 
+/**
+ * Every row that moved one user's wallets, oldest first: money-moving
+ * transactions, payouts locked before they settled, and the refunds
+ * resolveTransaction made without a row of their own. `since` keeps only rows
+ * from then on; anchored backward to the live balance, that is enough.
+ */
+export const ledgerSourceFor = async (userId, since) => {
+  const after = since ? { createdAt: { $gte: since } } : {};
+  const query = {
+    userId,
+    ...after,
+    status: { $in: MONEY_MOVING_STATUSES },
+    type: { $nin: ENQUIRY_TYPES },
+  };
+
+  const transactions = await Transaction.find(query).sort({ createdAt: 1 }).lean();
+
+  // Failed/pending AEPS_SETTLEMENT and DIRECT_PAYOUT transactions moved
+  // money at lock time (lockFundsForTransaction) even though they never
+  // reached SUCCESS. Their refunds come back either as REF- rows (already
+  // in the money-moving set above) or via resolveTransaction (flagged with
+  // metadata.refundStatus = COMPLETED, which creates NO transaction row).
+  // Include the original debits + synthesized resolveTransaction credits so
+  // the reconstruction reconciles exactly with the live wallet balances.
+  const refRows = await Transaction.find({ userId, ...after, transactionId: /^REF(UND)?-/ }).lean();
+  const refOriginalIds = new Set();
+  for (const r of refRows) {
+    if (r.metadata?.originalTxn) refOriginalIds.add(String(r.metadata.originalTxn));
+    refOriginalIds.add(String(r.transactionId).replace(/^REF(UND)?-/, ''));
+  }
+
+  const pendingLocks = await Transaction.find({
+    userId,
+    ...after,
+    type: { $in: ['AEPS_SETTLEMENT', 'DIRECT_PAYOUT', 'AEPS_DEPOSIT'] },
+    status: { $nin: MONEY_MOVING_STATUSES },
+  })
+    .sort({ createdAt: 1 })
+    .lean();
+
+  const ledgerSource = [...transactions];
+  for (const t of pendingLocks) {
+    ledgerSource.push(t);
+    const refundedViaResolve =
+      t.metadata?.refundStatus === 'COMPLETED' && !refOriginalIds.has(String(t.transactionId));
+    if (refundedViaResolve) {
+      ledgerSource.push({
+        ...t,
+        _id: t._id,
+        transactionId: `REF-${t.transactionId}`,
+        amount: Math.abs(toNumber(t.amount)),
+        status: 'REFUNDED',
+        metadata: {
+          ...(t.metadata || {}),
+          originalTxn: t.transactionId,
+          note: 'Auto-refund for failed transaction',
+        },
+        createdAt: new Date(new Date(t.createdAt).getTime() + 1),
+      });
+    }
+  }
+  ledgerSource.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+  return ledgerSource;
+};
+
+/**
+ * One user's Utility (main) and Trade (aeps) balance right after each of their
+ * rows since `since`, keyed by transactionId, anchored backward to the live
+ * wallets exactly as the statement does.
+ */
+export const balancesAfter = async (userId, since) => {
+  const [mainWallet, aepsWallet, source] = await Promise.all([
+    MainWallet.findOne({ userId }).lean(),
+    AepsWallet.findOne({ userId }).lean(),
+    ledgerSourceFor(userId, since),
+  ]);
+  let main = round2(mainWallet?.balance || 0);
+  let aeps = round2(aepsWallet?.balance || 0);
+  const out = new Map();
+  for (let i = source.length - 1; i >= 0; i -= 1) {
+    const tx = source[i];
+    const delta = getWalletDeltas(tx);
+    out.set(String(tx.transactionId), { main, aeps, delta: { main: round2(delta.main), aeps: round2(delta.aeps) } });
+    main = round2(main - delta.main);
+    aeps = round2(aeps - delta.aeps);
+  }
+  return out;
+};
+
 export const getWalletLedger = async (req, res) => {
   try {
     const userId = req.user.id;
@@ -276,58 +365,7 @@ export const getWalletLedger = async (req, res) => {
     const currentAeps = round2(aepsWallet?.balance || 0);
     const currentCombined = round2(currentMain + currentAeps);
 
-    const query = {
-      userId,
-      status: { $in: MONEY_MOVING_STATUSES },
-      type: { $nin: ENQUIRY_TYPES },
-    };
-
-    const transactions = await Transaction.find(query).sort({ createdAt: 1 }).lean();
-
-    // Failed/pending AEPS_SETTLEMENT and DIRECT_PAYOUT transactions moved
-    // money at lock time (lockFundsForTransaction) even though they never
-    // reached SUCCESS. Their refunds come back either as REF- rows (already
-    // in the money-moving set above) or via resolveTransaction (flagged with
-    // metadata.refundStatus = COMPLETED, which creates NO transaction row).
-    // Include the original debits + synthesized resolveTransaction credits so
-    // the reconstruction reconciles exactly with the live wallet balances.
-    const refRows = await Transaction.find({ userId, transactionId: /^REF(UND)?-/ }).lean();
-    const refOriginalIds = new Set();
-    for (const r of refRows) {
-      if (r.metadata?.originalTxn) refOriginalIds.add(String(r.metadata.originalTxn));
-      refOriginalIds.add(String(r.transactionId).replace(/^REF(UND)?-/, ''));
-    }
-
-    const pendingLocks = await Transaction.find({
-      userId,
-      type: { $in: ['AEPS_SETTLEMENT', 'DIRECT_PAYOUT', 'AEPS_DEPOSIT'] },
-      status: { $nin: MONEY_MOVING_STATUSES },
-    })
-      .sort({ createdAt: 1 })
-      .lean();
-
-    const ledgerSource = [...transactions];
-    for (const t of pendingLocks) {
-      ledgerSource.push(t);
-      const refundedViaResolve =
-        t.metadata?.refundStatus === 'COMPLETED' && !refOriginalIds.has(String(t.transactionId));
-      if (refundedViaResolve) {
-        ledgerSource.push({
-          ...t,
-          _id: t._id,
-          transactionId: `REF-${t.transactionId}`,
-          amount: Math.abs(toNumber(t.amount)),
-          status: 'REFUNDED',
-          metadata: {
-            ...(t.metadata || {}),
-            originalTxn: t.transactionId,
-            note: 'Auto-refund for failed transaction',
-          },
-          createdAt: new Date(new Date(t.createdAt).getTime() + 1),
-        });
-      }
-    }
-    ledgerSource.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+    const ledgerSource = await ledgerSourceFor(userId);
 
     // Per-wallet deltas. The running balance is anchored BACKWARD to the
     // actual wallet documents, so the final CLOSING always equals the live

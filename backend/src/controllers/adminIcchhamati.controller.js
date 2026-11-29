@@ -22,6 +22,7 @@ import {
 } from '../utils/icchhamatiLedger.js';
 import { upiCwOutcome, answerIsFor } from '../utils/upiCashWithdrawal.js';
 import Transaction from '../models/transaction.model.js';
+import { balancesAfter } from './walletLedger.controller.js';
 import Retailer from '../models/users/retailer.model.js';
 import Setting from '../models/setting.model.js';
 
@@ -521,6 +522,86 @@ export const getReconciliation = async (req, res) => {
     return res.status(200).json({ success: true, data: await reconcileFor(day) });
   } catch (error) {
     return unreachable(res, 'reconcile', error);
+  }
+};
+
+// ------------------------------------------------------------- side by side
+
+/**
+ * Every statement line of a day beside the transaction of ours it is about,
+ * then our Icchhamati transactions no line claimed. Pure, for tests.
+ * A principal line claims a transaction once; its commission, charge and refund
+ * lines may point at the same one.
+ */
+export const pairDay = ({ entries, candidates, ours }) => {
+  const used = new Set();
+  const rows = entries.map((e) => {
+    const t = pickMatch(e, candidates, e.role === 'principal' ? used : new Set());
+    if (t && e.role === 'principal') used.add(String(t._id));
+    return { entry: e, txn: t || null };
+  });
+  const claimed = new Set(rows.filter((r) => r.txn).map((r) => String(r.txn._id)));
+  const only = ours
+    .filter((t) => !claimed.has(String(t._id)))
+    .map((t) => ({ entry: null, txn: t }));
+  const at = (r) => (r.entry ? istDate(r.entry.date)?.getTime() : new Date(r.txn.createdAt).getTime()) || 0;
+  // Newest first, as the statement reads.
+  return [...rows, ...only].sort((a, b) => at(b) - at(a));
+};
+
+/** GET /api/admin/icchhamati/side-by-side?date=YYYY-MM-DD (IST day, today by default) */
+export const getSideBySide = async (req, res) => {
+  if (forbid(req, res)) return;
+  const day = DAY_RE.test(req.query.date) ? req.query.date : todayIst();
+  try {
+    const { entries } = await fetchDayStatement(day);
+    const start = istDate(`${day} 00:00:00`);
+    const [candidates, ours] = await Promise.all([
+      candidatesFor(entries.filter((e) => e.ref)),
+      Transaction.find({
+        createdAt: { $gte: start, $lt: new Date(start.getTime() + DAY_MS) },
+        type: { $in: [...STATEMENT_TYPES, ...TIME_MATCH_TYPES] },
+        'metadata.provider': /^icchhamati$/i,
+      })
+        .select(OUR_FIELDS)
+        .populate('userId', 'name retailerId businessName')
+        .lean(),
+    ]);
+    const rows = pairDay({ entries, candidates, ours });
+
+    // Each retailer's wallet balance right after their transaction.
+    // ponytail: one ledger walk per retailer of the day; fine for tens, cache if hundreds.
+    const users = [...new Set(rows.filter((r) => r.txn?.userId).map((r) => String(r.txn.userId._id)))];
+    const balances = new Map(
+      await Promise.all(users.map(async (u) => [u, await balancesAfter(u, start)]))
+    );
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        day,
+        rows: rows.map(({ entry, txn }) => ({
+          entry: entry && {
+            id: entry.id,
+            wallet: entry.wallet,
+            date: entry.date,
+            details: entry.details,
+            label: entry.label,
+            role: entry.role,
+            ref: entry.ref,
+            type: entry.type,
+            amount: entry.amount,
+            balance: entry.balance,
+          },
+          ours: txn && {
+            ...toOurs(txn),
+            wallet: txn.userId ? balances.get(String(txn.userId._id))?.get(String(txn.transactionId)) ?? null : null,
+          },
+        })),
+      },
+    });
+  } catch (error) {
+    return unreachable(res, 'side by side', error);
   }
 };
 

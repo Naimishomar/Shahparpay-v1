@@ -1,6 +1,6 @@
 // Run: node src/controllers/adminIcchhamati.test.mjs
 import assert from 'node:assert';
-import { toWallet, toLedgerRow, getWallets, getWalletLedger, getProviderUpiCwHistory, reconcileDay, getStatusCheck, setLowBalanceAlert } from './adminIcchhamati.controller.js';
+import { toWallet, toLedgerRow, getWallets, getWalletLedger, getProviderUpiCwHistory, reconcileDay, pairDay, getSideBySide, getStatusCheck, setLowBalanceAlert } from './adminIcchhamati.controller.js';
 import { parseLedgerDetails, pickMatch, dayEarnings } from '../utils/icchhamatiLedger.js';
 import { lowBalanceChanges } from '../workers/icchhamatiBalance.worker.js';
 
@@ -157,8 +157,22 @@ assert.equal(state.crossed.length, 0, 'one alert per drop, not one every ten min
 state = lowBalanceChanges([w(1, 1500)], { thresholds: { 1: 1000 }, alerted: state.alerted });
 assert.deepEqual(state.alerted, {}, 'back above the line re-arms the alert');
 
+// Side by side: principal and commission of one recharge both point at it; a
+// transaction no line claims still shows, alone.
+{
+  const recharge = { _id: 'r1', transactionId: 'T1', type: 'RECHARGE', amount: 100, createdAt: new Date('2026-11-28T04:30:10Z'), metadata: { caNumber: '9876543210' } };
+  const lonely = { _id: 'r2', transactionId: 'T2', type: 'RECHARGE', amount: 50, createdAt: new Date('2026-11-28T03:00:00Z'), metadata: { caNumber: '1111111111' } };
+  const line = (id, details, type, amount) => ({ id, ...parseLedgerDetails(details), details, type, amount, date: '2026-11-28 10:00:15' });
+  const rows = pairDay({
+    entries: [line(1, 'Recharge - 9876543210', 'DR', 100), line(2, 'Recharge Commission - 9876543210', 'CR', 2), line(3, 'TDS', 'DR', 0.04)],
+    candidates: [recharge],
+    ours: [recharge, lonely],
+  });
+  assert.deepEqual(rows.map((r) => [r.entry?.id ?? null, r.txn?.transactionId ?? null]), [[1, 'T1'], [2, 'T1'], [3, null], [null, 'T2']]);
+}
+
 // Admin only.
-for (const handler of [getStatusCheck, setLowBalanceAlert]) {
+for (const handler of [getStatusCheck, setLowBalanceAlert, getSideBySide]) {
   let c;
   await handler({ user: { role: 'retailer' }, query: {}, body: {} }, { status: (x) => ((c = x), { json: () => {} }) });
   assert.equal(c, 403);

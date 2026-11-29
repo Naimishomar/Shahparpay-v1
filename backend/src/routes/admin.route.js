@@ -32,6 +32,7 @@ import {
   getProviderUpiCwHistory,
   getLedgerMatch,
   getReconciliation,
+  getSideBySide,
   getStatusCheck,
   getBeneficiaries,
   getAepsOnboarding,
@@ -86,6 +87,7 @@ router.get('/icchhamati/upicw/history', getProviderUpiCwHistory);
 router.post('/icchhamati/self-transfer', selfTransfer);
 router.get('/icchhamati/ledger-match', getLedgerMatch);
 router.get('/icchhamati/reconcile', getReconciliation);
+router.get('/icchhamati/side-by-side', getSideBySide);
 router.get('/icchhamati/status', getStatusCheck);
 router.get('/icchhamati/beneficiaries', getBeneficiaries);
 router.get('/icchhamati/aeps-onboarding', getAepsOnboarding);

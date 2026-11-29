@@ -13,6 +13,7 @@ import Reconcile from './icchhamati/Reconcile';
 import StatusCheck from './icchhamati/StatusCheck';
 import Beneficiaries from './icchhamati/Beneficiaries';
 import AepsOnboarding from './icchhamati/AepsOnboarding';
+import SideBySide from './icchhamati/SideBySide';
 
 const LBL = 'text-[13px] text-muted-foreground';
 const API = import.meta.env.VITE_BACKEND_URL;
@@ -26,6 +27,7 @@ const VIEWS = [
     ['status', 'Status check'],
     ['beneficiaries', 'Beneficiaries'],
     ['aeps', 'AEPS onboarding'],
+    ['sidebyside', 'Side by side'],
 ] as const;
 type View = (typeof VIEWS)[number][0];
 
@@ -207,6 +209,7 @@ const IcchhamatiAccount = ({ token, onOpenTransactions, onOpenUser }: {
             {view === 'status' && <StatusCheck {...props} />}
             {view === 'beneficiaries' && <Beneficiaries token={token} nonce={nonce} />}
             {view === 'aeps' && <AepsOnboarding token={token} nonce={nonce} onOpenUser={onOpenUser} />}
+            {view === 'sidebyside' && <SideBySide {...props} />}
         </div>
     );
 };
