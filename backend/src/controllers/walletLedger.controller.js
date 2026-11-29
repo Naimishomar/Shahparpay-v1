@@ -345,7 +345,17 @@ export const balancesAfter = async (userId, since) => {
   for (let i = source.length - 1; i >= 0; i -= 1) {
     const tx = source[i];
     const delta = getWalletDeltas(tx);
-    out.set(String(tx.transactionId), { main, aeps, delta: { main: round2(delta.main), aeps: round2(delta.aeps) } });
+    // Commission only where the wallet move carries it: the move differs without it.
+    const bare = getWalletDeltas({ ...tx, commissions: { retailerEarned: 0, retailerTds: 0 } });
+    const carries = bare.main !== delta.main || bare.aeps !== delta.aeps;
+    const { gross, tds } = carries ? getCommissionSplit(tx) : { gross: 0, tds: 0 };
+    out.set(String(tx.transactionId), {
+      main,
+      aeps,
+      delta: { main: round2(delta.main), aeps: round2(delta.aeps) },
+      commission: gross,
+      tds,
+    });
     main = round2(main - delta.main);
     aeps = round2(aeps - delta.aeps);
   }
