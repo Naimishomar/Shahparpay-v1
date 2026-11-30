@@ -174,9 +174,9 @@ const BiometricSupport = () => {
                                     <div className="p-2 bg-muted/50 rounded-lg"><Phone className="w-4 h-4 text-primary" /></div>
                                     +91 8240039776
                                 </a>
-                                <a href="mailto:shahparpay@gmail.com" className="flex items-center gap-3 text-sm font-medium text-foreground hover:text-primary transition-colors">
+                                <a href="mailto:tech@shahparpay.in" className="flex items-center gap-3 text-sm font-medium text-foreground hover:text-primary transition-colors">
                                     <div className="p-2 bg-muted/50 rounded-lg"><Mail className="w-4 h-4 text-primary" /></div>
-                                    shahparpay@gmail.com
+                                    tech@shahparpay.in
                                 </a>
                             </div>
                         </div>

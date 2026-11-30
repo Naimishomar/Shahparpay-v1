@@ -51,7 +51,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
     {
         title: '6. Deleting your account',
         items: [
-            'You can ask us to delete your account and personal data by emailing shahparpay@gmail.com from your registered email, or by calling +91 8240039776, with your registered mobile number and the subject "Account deletion".',
+            'You can ask us to delete your account and personal data by emailing support@shahparpay.in from your registered email, or by calling +91 8240039776, with your registered mobile number and the subject "Account deletion".',
             'We confirm the request within 3 working days and close the account once any wallet balance is settled to your bank. Data we must keep by law (see section 5) is retained only for that purpose and then deleted; everything else is deleted.',
         ],
     },
@@ -71,7 +71,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
     {
         title: '9. Grievance Officer',
         items: [
-            'Customer Nodal Officer, Shahparpay Solutions Private Limited, Hooghly, West Bengal - 712125. Email: shahparpay@gmail.com. Phone: +91 8240039776.',
+            'Customer Nodal Officer, Shahparpay Solutions Private Limited, Hooghly, West Bengal - 712125. Email: support@shahparpay.in. Phone: +91 8240039776.',
             'We may update this policy; the date below shows the latest version.',
         ],
     },

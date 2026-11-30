@@ -129,6 +129,7 @@ export const REPORT_ITEMS: ReportEntry[] = [
   { name: 'Ledgar', route: 'WalletLedgerReport', icon: 'notebook-outline', hint: 'Every credit and debit' },
   { name: 'All Reports', route: 'LedgerReport', icon: 'file-document-multiple-outline', hint: 'View your comprehensive transaction history and balances.' },
   { name: 'AEPS Reports', route: 'AepsReport', icon: 'fingerprint', hint: 'View your Aadhaar Enabled Payment System transactions.', type: 'AEPS' },
+  { name: 'AEPS Cash Deposit Reports', route: 'CashDepositReport', icon: 'cash-plus', hint: 'Cash deposits into customer bank accounts, with refunds.', type: 'AEPS_DEPOSIT' },
   { name: 'DMT Reports', route: 'DmtReport', icon: 'bank-transfer', hint: 'View your Domestic Money Transfer transactions.', type: 'DMT' },
   { name: 'Payout Reports', route: 'PayoutReport', icon: 'cash-fast', hint: 'View your Direct Payout settlements and transfers.', type: 'AEPS_SETTLEMENT' },
   { name: 'PAN Reports', route: 'PanReport', icon: 'card-account-details-outline', hint: 'View all PAN Card service transactions (Biometric, Standard & eSevaTech).' },

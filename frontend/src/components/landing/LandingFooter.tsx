@@ -70,7 +70,12 @@ const LandingFooter: React.FC = () => (
                         </li>
                         <li className="flex items-center gap-2.5">
                             <Mail aria-hidden strokeWidth={1.5} className={ICON} />
-                            <a href="mailto:shahparpay@gmail.com" className="transition-colors hover:text-white">shahparpay@gmail.com</a>
+                            <a href="mailto:support@shahparpay.in" className="transition-colors hover:text-white">support@shahparpay.in</a>
+                        </li>
+                        <li className="flex items-center gap-2.5">
+                            <Mail aria-hidden strokeWidth={1.5} className={ICON} />
+                            <a href="mailto:tech@shahparpay.in" className="transition-colors hover:text-white">tech@shahparpay.in</a>
+                            <span className="text-white/50">(technical)</span>
                         </li>
                         <li className="flex items-start gap-2.5">
                             <MapPin aria-hidden strokeWidth={1.5} className={`${ICON} mt-0.5`} />
@@ -89,7 +94,7 @@ const LandingFooter: React.FC = () => (
                     <a href="https://wa.me/918240039776?text=Hi%20Shahparpay%2C%20I%20need%20help%20with%20my%20retailer%20account." target="_blank" rel="noopener noreferrer" aria-label="WhatsApp support" className={SOCIAL}>
                         <MessageCircle aria-hidden strokeWidth={1.5} className="size-4" />
                     </a>
-                    <a href="mailto:shahparpay@gmail.com" aria-label="Email support" className={SOCIAL}>
+                    <a href="mailto:support@shahparpay.in" aria-label="Email support" className={SOCIAL}>
                         <Mail aria-hidden strokeWidth={1.5} className="size-4" />
                     </a>
                     <a href="tel:+918240039776" aria-label="Call support" className={SOCIAL}>

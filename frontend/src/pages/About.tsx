@@ -256,7 +256,8 @@ const About: React.FC = () => {
                                 <Mail aria-hidden strokeWidth={1.5} className={`${ICON} mt-0.5`} />
                                 <div>
                                     <p className="text-sm text-[var(--lp-muted)]">Support email</p>
-                                    <a href="mailto:shahparpay@gmail.com" className="text-[15px] text-[var(--lp-fg)] hover:text-[var(--lp-accent-ink)]">shahparpay@gmail.com</a>
+                                    <a href="mailto:support@shahparpay.in" className="block text-[15px] text-[var(--lp-fg)] hover:text-[var(--lp-accent-ink)]">support@shahparpay.in</a>
+                                    <a href="mailto:tech@shahparpay.in" className="block text-[15px] text-[var(--lp-fg)] hover:text-[var(--lp-accent-ink)]">tech@shahparpay.in <span className="text-sm text-[var(--lp-muted)]">(technical)</span></a>
                                 </div>
                             </div>
                         </div>

@@ -215,7 +215,7 @@ const UnderVerification = () => {
                         )}
                         <p className="text-center text-[15px] leading-relaxed text-[var(--lp-fg-2)]">
                             Call <a href="tel:+918240039776" className="lp-figure text-[var(--lp-fg)] hover:text-[var(--lp-accent-ink)]">+91 8240039776</a> or write to{' '}
-                            <a href="mailto:shahparpay@gmail.com" className="text-[var(--lp-fg)] hover:text-[var(--lp-accent-ink)]">shahparpay@gmail.com</a>.
+                            <a href="mailto:support@shahparpay.in" className="text-[var(--lp-fg)] hover:text-[var(--lp-accent-ink)]">support@shahparpay.in</a>.
                         </p>
                     </div>
                 )}

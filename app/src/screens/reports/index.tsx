@@ -221,10 +221,10 @@ const allCrDr = guardedCrDr(
   ['BILL_PAYMENT', 'RECHARGE', 'AEPS_SETTLEMENT', 'DMT', 'DIRECT_PAYOUT'],
   true
 );
-const aepsCrDr = guardedCrDr(['AEPS_WITHDRAWAL', 'WALLET_TOPUP'], ['BILL_PAYMENT', 'RECHARGE', 'AEPS_SETTLEMENT', 'AEPS'], false);
+const aepsCrDr = guardedCrDr(['AEPS_WITHDRAWAL', 'WALLET_TOPUP'], ['BILL_PAYMENT', 'RECHARGE', 'AEPS_SETTLEMENT', 'AEPS_DEPOSIT', 'AEPS'], false);
 /** DMT / Payout / UPI: no ₹0 or pending guard on those pages. */
 const simpleCrDr = (tx: any): CrDr =>
-  ['BILL_PAYMENT', 'RECHARGE', 'AEPS_SETTLEMENT', 'DMT'].includes(tx?.type) ? 'DR' : 'CR';
+  ['BILL_PAYMENT', 'RECHARGE', 'AEPS_SETTLEMENT', 'DMT', 'AEPS_DEPOSIT'].includes(tx?.type) ? 'DR' : 'CR';
 
 /** Credit / Debit columns of the web CSV for a direction. */
 const crDrCells = (tx: any, d: CrDr) => [d === 'CR' ? tx?.amount || 0 : 0, d === 'DR' ? tx?.amount || 0 : 0];
@@ -347,6 +347,8 @@ const simpleReport = (type: string, file: string, icon: string): React.FC => {
 export const DmtReport = simpleReport('DMT', 'DmtReport', 'bank-transfer');
 /** The web's Payout report lists AEPS settlements from the transaction log. */
 export const PayoutReport = simpleReport('AEPS_SETTLEMENT', 'PayoutReport', 'cash-fast');
+/** Cash deposits paid from the Trade wallet; the prefix also brings their refunds. */
+export const CashDepositReport = simpleReport('AEPS_DEPOSIT', 'CashDepositReport', 'cash-plus');
 
 /** Recharge and BBPS: the web's ServiceReport. */
 const SERVICE_STATUSES = ['ALL', 'SUCCESS', 'PROCESSING', 'FAILED', 'REFUNDED'];

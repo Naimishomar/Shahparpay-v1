@@ -62,7 +62,7 @@ export const AccountPendingScreen: React.FC = () => {
         }
       />
       {rejected && (
-        <Banner tone="error" message={`${user?.verificationNote ? `Reason: ${user.verificationNote}. ` : ''}Please contact support: +91 8240039776, shahparpay@gmail.com.`} />
+        <Banner tone="error" message={`${user?.verificationNote ? `Reason: ${user.verificationNote}. ` : ''}Please contact support: +91 8240039776, support@shahparpay.in (technical: tech@shahparpay.in).`} />
       )}
       {feeDue && (
         <View style={{ gap: space.sm, alignItems: 'center' }}>

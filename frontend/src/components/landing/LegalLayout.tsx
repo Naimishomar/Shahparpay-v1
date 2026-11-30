@@ -58,8 +58,8 @@ export default function LegalLayout({ eyebrow, title, lead, children }: { eyebro
                     </nav>
                     <div className="mt-8 hidden border-t border-[var(--lp-border)] pt-6 text-sm lg:block">
                         <p className="text-[var(--lp-muted)]">Questions or a grievance</p>
-                        <a href="mailto:shahparpay@gmail.com" className="mt-3 flex items-center gap-2 text-[var(--lp-fg-2)] hover:text-[var(--lp-fg)]">
-                            <Mail aria-hidden strokeWidth={1.5} className="size-4 text-[var(--lp-muted)]" /> shahparpay@gmail.com
+                        <a href="mailto:support@shahparpay.in" className="mt-3 flex items-center gap-2 text-[var(--lp-fg-2)] hover:text-[var(--lp-fg)]">
+                            <Mail aria-hidden strokeWidth={1.5} className="size-4 text-[var(--lp-muted)]" /> support@shahparpay.in
                         </a>
                         <a href="tel:+918240039776" className="mt-2 flex items-center gap-2 text-[var(--lp-fg-2)] hover:text-[var(--lp-fg)]">
                             <Phone aria-hidden strokeWidth={1.5} className="size-4 text-[var(--lp-muted)]" /> <span className="lp-figure">+91 8240039776</span>

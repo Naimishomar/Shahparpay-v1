@@ -177,6 +177,7 @@ function App() {
         {/* Reports Routes */}
         <Route path="/reports/ledger" element={<TxnReport key="all" kind="all"/>}/>
         <Route path="/reports/aeps" element={<TxnReport key="aeps" kind="aeps"/>}/>
+        <Route path="/reports/aeps-cash-deposit" element={<TxnReport key="cashDeposit" kind="cashDeposit"/>}/>
         <Route path="/reports/dmt" element={<TxnReport key="dmt" kind="dmt"/>}/>
         <Route path="/reports/payout" element={<TxnReport key="payout" kind="payout"/>}/>
         <Route path="/reports/upi-cash-withdrawal" element={<TxnReport key="upiCashWithdrawal" kind="upiCashWithdrawal"/>}/>

@@ -108,7 +108,7 @@ const AepsPermission: React.FC = () => {
                                 </p>
                                 <div className="flex flex-wrap items-center gap-4 text-sm font-medium pt-1">
                                     <span className="flex items-center gap-1.5"><Phone className="w-4 h-4 text-[var(--lp-accent-ink)]" /> +91 8240039776</span>
-                                    <span className="flex items-center gap-1.5"><Mail className="w-4 h-4 text-[var(--lp-accent-ink)]" /> shahparpay@gmail.com</span>
+                                    <span className="flex items-center gap-1.5"><Mail className="w-4 h-4 text-[var(--lp-accent-ink)]" /> support@shahparpay.in</span>
                                 </div>
                             </div>
                         </div>

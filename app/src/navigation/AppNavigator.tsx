@@ -38,6 +38,7 @@ import { AppSplashScreen } from '@/screens/AppSplashScreen';
 import { withServiceGate } from '@/components/ServiceGate';
 import {
   AepsReport,
+  CashDepositReport,
   DmtReport,
   RechargeReport,
   BbpsReport,
@@ -87,6 +88,7 @@ const REPORT_SCREENS: [string, React.ComponentType<any>][] = [
   ['WalletLedgerReport', WalletLedgerReport],
   ['LedgerReport', LedgerReport],
   ['AepsReport', AepsReport],
+  ['CashDepositReport', CashDepositReport],
   ['DmtReport', DmtReport],
   ['PayoutReport', PayoutReport],
   ['RechargeReport', RechargeReport],

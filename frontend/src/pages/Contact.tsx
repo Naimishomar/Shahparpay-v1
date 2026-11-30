@@ -160,7 +160,17 @@ const Contact: React.FC = () => {
                                 </li>
                                 <li className="flex items-start gap-3">
                                     <Mail aria-hidden strokeWidth={1.5} className="mt-0.5 size-[18px] shrink-0 text-[var(--lp-muted)]" />
-                                    <a href="mailto:shahparpay@gmail.com" className="break-all text-[var(--lp-fg)] hover:text-[var(--lp-accent-ink)]">shahparpay@gmail.com</a>
+                                    <div>
+                                        <a href="mailto:support@shahparpay.in" className="break-all text-[var(--lp-fg)] hover:text-[var(--lp-accent-ink)]">support@shahparpay.in</a>
+                                        <p className="text-sm text-[var(--lp-muted)]">General information</p>
+                                    </div>
+                                </li>
+                                <li className="flex items-start gap-3">
+                                    <Mail aria-hidden strokeWidth={1.5} className="mt-0.5 size-[18px] shrink-0 text-[var(--lp-muted)]" />
+                                    <div>
+                                        <a href="mailto:tech@shahparpay.in" className="break-all text-[var(--lp-fg)] hover:text-[var(--lp-accent-ink)]">tech@shahparpay.in</a>
+                                        <p className="text-sm text-[var(--lp-muted)]">Technical support</p>
+                                    </div>
                                 </li>
                                 <li className="flex items-start gap-3">
                                     <MapPin aria-hidden strokeWidth={1.5} className="mt-0.5 size-[18px] shrink-0 text-[var(--lp-muted)]" />

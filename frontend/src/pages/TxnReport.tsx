@@ -22,7 +22,7 @@ import { txnRef } from "@/lib/txnRef";
 type Icon = ComponentType<LucideProps>;
 type Tx = any;
 
-export type ReportKind = "all" | "aeps" | "dmt" | "payout" | "upiCashWithdrawal" | "pan" | "itr" | "recharge" | "bbps" | "collect";
+export type ReportKind = "all" | "aeps" | "cashDeposit" | "dmt" | "payout" | "upiCashWithdrawal" | "pan" | "itr" | "recharge" | "bbps" | "collect";
 
 const m = (tx: Tx) => tx.metadata || {};
 const last4 = (v: unknown) => { const d = String(v ?? "").replace(/\D/g, ""); return d.length >= 4 ? d.slice(-4) : ""; };
@@ -89,6 +89,7 @@ const ICON: Record<string, Icon> = {
 const KINDS: Record<ReportKind, { type: string; title: string; description: string; icon: Icon; search: string; commission: boolean }> = {
     all: { type: "", title: "All Transactions", description: "Every transaction from every service, newest first.", icon: BarChart3, search: "Search ID, name, mobile, number", commission: true },
     aeps: { type: "AEPS_WITHDRAWAL,AEPS_BALANCE_ENQUIRY,AEPS_MINI_STATEMENT,AADHAAR_PAY,AEPS_DEPOSIT", title: "AEPS Reports", description: "Aadhaar withdrawals, balance enquiries, mini statements and cash deposits.", icon: Fingerprint, search: "Search ID, customer, mobile", commission: true },
+    cashDeposit: { type: "AEPS_DEPOSIT", title: "AEPS Cash Deposit Reports", description: "Cash deposited into customer bank accounts from your Trade Wallet, with refunds.", icon: Fingerprint, search: "Search ID, customer, mobile", commission: true },
     dmt: { type: "DMT", title: "DMT Reports", description: "Money transfers to bank accounts, with the fee charged on each.", icon: Send, search: "Search ID, beneficiary, account", commission: false },
     payout: { type: "AEPS_SETTLEMENT,DIRECT_PAYOUT", title: "Payout Reports", description: "Money settled from your Trade Wallet to your bank account.", icon: Building2, search: "Search ID, bank, account", commission: false },
     upiCashWithdrawal: { type: "UPI_CASH_WITHDRAWAL", title: "UPI Cash Withdrawal Reports", description: "Cash given to customers who paid you by UPI, and the commission on each.", icon: Wallet, search: "Search ID, customer, mobile", commission: true },

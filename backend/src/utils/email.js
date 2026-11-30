@@ -152,7 +152,7 @@ export const sendContactEnquiryEmail = async (enquiry) => {
  */
 export const sendSignupAlertEmail = async (role, user) => {
   try {
-    const to = process.env.SIGNUP_ALERT_EMAILS || 'shahparpay@gmail.com,naimishomar@gmail.com';
+    const to = process.env.SIGNUP_ALERT_EMAILS || 'shahparpay@gmail.com';
     await getTransporter().sendMail({
       from: `"${process.env.EMAIL_SENDER_NAME || 'ShahparPay'}" <${process.env.ETHEREAL_USERNAME}>`,
       to,
