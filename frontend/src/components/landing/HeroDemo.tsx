@@ -8,13 +8,13 @@ import { Check, CheckCircle2, Fingerprint, Loader2, Wallet } from 'lucide-react'
  * The landing hero: an AEPS cash withdrawal in the retailer portal, told as one
  * loop. The retailer types the amount, the customer scans a finger, the slip
  * prints and the commission lands in the wallet. Illustration only; nothing here
- * talks to the backend. Figures follow the rate card: ₹3,000 earns ₹11.
+ * talks to the backend. Figures follow the rate card: ₹3,000 earns ₹11.70.
  */
 
 const WIDE = { w: 720, h: 460 };
 const COMPACT = { w: 358, h: 600 };
 const AMOUNT = '3000';
-const COMMISSION = 11;
+const COMMISSION = 11.7;
 const START_BALANCE = 48250;
 
 type Btn = 'idle' | 'scanning' | 'done';
@@ -77,7 +77,7 @@ function Slip({ compact }: { compact: boolean }) {
                 <hr className="lp-tear my-3.5" />
                 <div className="flex items-baseline justify-between gap-3 text-[12px]">
                     <span className="text-[var(--hd-ink-2)]">Your commission</span>
-                    <span className="lp-figure text-[13px] text-[var(--lp-accent-ink)]">+₹{COMMISSION}.00</span>
+                    <span className="lp-figure text-[13px] text-[var(--lp-accent-ink)]">+₹{COMMISSION.toFixed(2)}</span>
                 </div>
             </div>
         </div>
@@ -179,7 +179,7 @@ export default function HeroDemo() {
             <div
                 ref={stageRef}
                 role="img"
-                aria-label="Retailer portal: an AEPS cash withdrawal of ₹3,000 succeeds and ₹11 commission is credited to the wallet."
+                aria-label="Retailer portal: an AEPS cash withdrawal of ₹3,000 succeeds and ₹11.70 commission is credited to the wallet."
                 className="absolute left-0 top-0 origin-top-left overflow-hidden rounded-[20px]"
                 style={{ width: D.w, height: D.h, transform: `scale(${scale})` }}
             >

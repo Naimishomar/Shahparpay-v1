@@ -29,14 +29,16 @@ const formatAmount = (amount) => {
 /**
  * AEPS cash-withdrawal retailer commission.
  *   below ₹300     → ₹0
- *   ₹300–₹2,999    → 0.30%
- *   ₹3,000–₹8,000  → flat ₹11
+ *   ₹300–₹1,000    → 0.30%
+ *   ₹1,001–₹3,000  → 0.39%
+ *   ₹3,001–₹8,000  → flat ₹11
  *   ₹8,001–₹10,000 → flat ₹12
  */
 export const getAepsWithdrawalCommission = (amount) => {
   const amt = Number(amount) || 0;
   if (amt < 300) return 0;
-  if (amt < 3000) return formatAmount(amt * 0.003);
+  if (amt <= 1000) return formatAmount(amt * 0.003);
+  if (amt <= 3000) return formatAmount(amt * 0.0039);
   if (amt <= 8000) return 11;
   return 12;
 };
@@ -44,32 +46,11 @@ export const getAepsWithdrawalCommission = (amount) => {
 /** UPI cash withdrawal is accepted from ₹500 to ₹5,000 (rate card slabs). */
 export const UPI_CW_LIMITS = { min: 500, max: 5000 };
 
-/**
- * UPI cash-withdrawal retailer commission (rate card, flat).
- *   ₹500–₹1,000   → ₹1
- *   ₹1,001–₹3,000 → ₹3
- *   ₹3,001–₹5,000 → ₹6
- */
-export const getUpiCashWithdrawalCommission = (amount) => {
-  const amt = Number(amount) || 0;
-  if (amt < UPI_CW_LIMITS.min || amt > UPI_CW_LIMITS.max) return 0;
-  if (amt <= 1000) return 1;
-  if (amt <= 3000) return 3;
-  return 6;
-};
+/** UPI cash withdrawal pays the retailer no commission. */
+export const getUpiCashWithdrawalCommission = () => 0;
 
-/**
- * AEPS cash-deposit retailer commission.
- *   below ₹300     → ₹0
- *   ₹300–₹2,999    → 0.20%
- *   ₹3,000–₹10,000 → flat ₹8
- */
-export const getAepsDepositCommission = (amount) => {
-  const amt = Number(amount) || 0;
-  if (amt < 300) return 0;
-  if (amt < 3000) return formatAmount(amt * 0.002);
-  return 8;
-};
+/** AEPS cash deposit pays the retailer no commission. */
+export const getAepsDepositCommission = () => 0;
 
 /**
  * Micro ATM cash-withdrawal retailer commission.

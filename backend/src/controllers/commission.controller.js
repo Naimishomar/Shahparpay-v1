@@ -27,16 +27,14 @@ import { ACCOUNT_VERIFICATION_CHARGE } from './dmt.controller.js';
 // the ones a retailer would really be credited.
 const AEPS_WITHDRAWAL_SLABS = [
   { label: 'Below ₹300', sample: 200 },
-  { label: '₹300 – ₹2,999', sample: 2000 },
-  { label: '₹3,000 – ₹8,000', sample: 5000 },
+  { label: '₹300 – ₹1,000', sample: 1000 },
+  { label: '₹1,001 – ₹3,000', sample: 3000 },
+  { label: '₹3,001 – ₹8,000', sample: 5000 },
   { label: '₹8,001 – ₹10,000', sample: 10000 },
 ];
 
-const AEPS_DEPOSIT_SLABS = [
-  { label: 'Below ₹300', sample: 200 },
-  { label: '₹300 – ₹2,999', sample: 2000 },
-  { label: '₹3,000 – ₹10,000', sample: 5000 },
-];
+// No retailer commission on deposits: one row says so.
+const AEPS_DEPOSIT_SLABS = [{ label: 'All amounts', sample: 5000 }];
 
 const MATM_SLABS = [
   { label: 'Below ₹300', sample: 200 },
@@ -44,12 +42,8 @@ const MATM_SLABS = [
   { label: '₹3,000 – ₹10,000', sample: 5000 },
 ];
 
-// Flat per slab; probed at the top of each.
-const UPI_CW_SLABS = [
-  { label: '₹500 – ₹1,000', sample: 1000 },
-  { label: '₹1,001 – ₹3,000', sample: 3000 },
-  { label: '₹3,001 – ₹5,000', sample: 5000 },
-];
+// No retailer commission on UPI cash withdrawal: one row says so.
+const UPI_CW_SLABS = [{ label: '₹500 – ₹5,000', sample: 5000 }];
 
 // Probed at the top of each DMT charge slab.
 const DMT_SLABS = [

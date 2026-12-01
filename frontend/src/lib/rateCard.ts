@@ -36,8 +36,8 @@ export const rateSections = (r: Rates): RateSection[] => {
     const tds = `${r.aeps.tdsPercent}% TDS is deducted.`;
     return [
         { key: 'aeps', title: 'AEPS cash withdrawal', note: `Per transaction. ${tds}`, rows: slabRows(r.aeps.withdrawal, true) },
-        { key: 'upicw', title: 'UPI cash withdrawal', note: `Flat per transaction, ₹500 to ₹5,000. ${tds}`, rows: slabRows(r.upiCashWithdrawal ?? [], false) },
-        { key: 'cd', title: 'AEPS cash deposit', note: `Per transaction. ${tds}`, rows: slabRows(r.aeps.deposit, false) },
+        { key: 'upicw', title: 'UPI cash withdrawal', note: 'No commission on UPI cash withdrawals, ₹500 to ₹5,000.', rows: slabRows(r.upiCashWithdrawal ?? [], false) },
+        { key: 'cd', title: 'AEPS cash deposit', note: 'No commission on AEPS cash deposits.', rows: slabRows(r.aeps.deposit, false) },
         { key: 'matm', title: 'Micro ATM cash withdrawal', note: `Per transaction. ${tds}`, rows: slabRows(r.matm, true) },
         { key: 'prepaid', title: 'Mobile recharge', note: `Percentage of the recharge amount. ${tds}`, rows: r.prepaid.map((o) => ({ left: o.name, right: `${o.percent}%` })) },
         { key: 'dth', title: 'DTH recharge', note: 'Percentage of the recharge amount.', rows: r.dth.map((o) => ({ left: o.name, right: `${o.percent}%` })) },

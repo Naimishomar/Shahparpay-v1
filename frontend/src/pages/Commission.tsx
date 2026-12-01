@@ -117,7 +117,7 @@ const Commission: React.FC = () => {
                                 <Card
                                     icon={Banknote}
                                     title="AEPS cash deposit"
-                                    note={`Flat commission per transaction. ${rates.aeps.tdsPercent}% TDS is deducted.`}
+                                    note="No commission on AEPS cash deposits."
                                 >
                                     {rates.aeps.deposit.map((slab) => (
                                         <RateRow
@@ -147,10 +147,15 @@ const Commission: React.FC = () => {
                                 <Card
                                     icon={Banknote}
                                     title="UPI cash withdrawal"
-                                    note={`Flat per transaction, ₹500 to ₹5,000. ${rates.aeps.tdsPercent}% TDS is deducted.`}
+                                    note="No commission on UPI cash withdrawals, ₹500 to ₹5,000."
                                 >
                                     {(rates.upiCashWithdrawal ?? []).map((slab) => (
-                                        <RateRow key={slab.label} left={slab.label} right={rupees(slab.earns)} />
+                                        <RateRow
+                                            key={slab.label}
+                                            left={slab.label}
+                                            right={slab.earns ? rupees(slab.earns) : 'No commission'}
+                                            muted={!slab.earns}
+                                        />
                                     ))}
                                 </Card>
 

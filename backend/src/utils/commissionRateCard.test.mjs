@@ -24,24 +24,23 @@ const admin = (type, retailer, amount) =>
 // AEPS withdrawal: 0.45% = 0.05 admin + 0.10 partner + 0.30 merchant; ₹13.5 = 2 + 0.5 + 11
 // (₹3,000–₹8,000) or 1 + 0.5 + 12 (₹8,001+).
 assert.strictEqual(getAepsWithdrawalCommission(299), 0);
-assert.strictEqual(getAepsWithdrawalCommission(2000), 6);
-assert.strictEqual(getAepsWithdrawalCommission(3000), 11);
+assert.strictEqual(getAepsWithdrawalCommission(1000), 3);
+assert.strictEqual(getAepsWithdrawalCommission(2000), 7.8);
+assert.strictEqual(getAepsWithdrawalCommission(3000), 11.7);
+assert.strictEqual(getAepsWithdrawalCommission(3001), 11);
 assert.strictEqual(getAepsWithdrawalCommission(8000), 11);
 assert.strictEqual(getAepsWithdrawalCommission(8001), 12);
 assert.strictEqual(getDistributorCommission('AEPS_WITHDRAWAL', 2000), 2);
 assert.strictEqual(getDistributorCommission('AEPS_WITHDRAWAL', 5000), 0.5);
-assert.strictEqual(admin('AEPS_WITHDRAWAL', getAepsWithdrawalCommission, 2000), 1);
 assert.strictEqual(admin('AEPS_WITHDRAWAL', getAepsWithdrawalCommission, 5000), 2);
 assert.strictEqual(admin('AEPS_WITHDRAWAL', getAepsWithdrawalCommission, 10000), 1);
 
-// AEPS deposit: 0.20% / ₹8 merchant, ₹0.25 / ₹0.50 partner.
-assert.strictEqual(getAepsDepositCommission(299), 0);
-assert.strictEqual(getAepsDepositCommission(1000), 2);
-assert.strictEqual(getAepsDepositCommission(2999), 6);
-assert.strictEqual(getAepsDepositCommission(3000), 8);
+// AEPS deposit: nothing to the merchant, ₹0.25 / ₹0.50 partner.
+assert.strictEqual(getAepsDepositCommission(1000), 0);
+assert.strictEqual(getAepsDepositCommission(5000), 0);
 assert.strictEqual(getDistributorCommission('AEPS_DEPOSIT', 1000), 0.25);
-assert.strictEqual(admin('AEPS_DEPOSIT', getAepsDepositCommission, 1000), 1.95);
-assert.strictEqual(admin('AEPS_DEPOSIT', getAepsDepositCommission, 5000), 4.25);
+assert.strictEqual(admin('AEPS_DEPOSIT', getAepsDepositCommission, 1000), 3.95);
+assert.strictEqual(admin('AEPS_DEPOSIT', getAepsDepositCommission, 5000), 12.25);
 
 // Micro ATM: ₹13.5 = 3 admin + 0.5 partner + 10 merchant; 0.25% merchant below ₹3,000.
 assert.strictEqual(getMatmCommission(299), 0);

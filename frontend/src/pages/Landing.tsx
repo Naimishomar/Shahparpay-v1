@@ -446,8 +446,7 @@ const START_STEPS = [
 ];
 
 const RATES = [
-    { what: 'AEPS withdrawal of ₹3,000', earns: '₹11' },
-    { what: 'UPI cash withdrawal of ₹2,000', earns: '₹3' },
+    { what: 'AEPS withdrawal of ₹3,000', earns: '₹11.70' },
     { what: 'PAN card application', earns: '₹5' },
     { what: 'Approved credit card lead', earns: '₹500' },
 ];
@@ -456,7 +455,7 @@ const FAQ_DATA = {
     support: [
         {
             q: 'How much can I actually earn from this?',
-            a: 'You earn a commission on every transaction — AEPS and UPI cash withdrawals, Micro ATM, recharges, bill payments, PAN applications and approved leads each carry their own rate. Your dashboard shows the exact commission on every transaction, and the full rate card is on the Commission page.',
+            a: 'You earn a commission on AEPS cash withdrawals, Micro ATM, recharges, bill payments, PAN applications and approved leads each carry their own rate. Your dashboard shows the exact commission on every transaction, and the full rate card is on the Commission page.',
         },
         {
             q: 'How do I get my earnings out?',

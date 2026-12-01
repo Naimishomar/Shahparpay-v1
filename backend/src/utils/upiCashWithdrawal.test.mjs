@@ -5,8 +5,8 @@ import { upiCwOutcome, answerIsFor } from './upiCashWithdrawal.js';
 import { getWalletDeltas, getWalletLabel } from '../controllers/walletLedger.controller.js';
 import { getUpiCashWithdrawalCommission } from './wallet.util.js';
 
-// Rate card: ₹500–1,000 → ₹1, ₹1,001–3,000 → ₹3, ₹3,001–5,000 → ₹6; outside the range nothing.
-assert.deepEqual([499, 500, 1000, 1001, 3000, 3001, 5000, 5001].map(getUpiCashWithdrawalCommission), [0, 1, 1, 3, 3, 6, 6, 0]);
+// No retailer commission on UPI cash withdrawal.
+assert.deepEqual([500, 3000, 5000].map(getUpiCashWithdrawalCommission), [0, 0, 0]);
 
 assert.equal(upiCwOutcome({ status: true, data: { txnStatus: 'SUCCESS' } }), 'SUCCESS');
 assert.equal(upiCwOutcome({ status: true, data: { txnStatus: 'Failed' } }), 'FAILED');
