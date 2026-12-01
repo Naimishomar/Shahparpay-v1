@@ -28,6 +28,8 @@ const RULES = [
   [/^Refund of Move to Charge\s*-?\s*(?<ref>\S+)/i, () => 'Payout charge', 'refund'],
   [/^MOVE_TO Charge\s*-?\s*(?<ref>\S+)/i, () => 'Payout charge', 'charge'],
   [/^MOVE_TO\s*-\s*(?<ref>\S+)/i, () => 'Payout', 'principal'],
+  // "CD - Transaction Failled & Refund - <aadhaar>": Icchhamati's spelling, the reversal of a failed AEPS debit.
+  [/^(?<code>[A-Z]{2,5})\s*-\s*Transaction\s+Fail+ed\s*&\s*Refund\s*-\s*(?<ref>\S+)/i, (g) => AEPS_CODES[g.code] || g.code, 'refund'],
   [/^(?<code>[A-Z]{2,5})\s*-\s*Transaction\s+(?<ref>\S+)/, (g) => AEPS_CODES[g.code] || g.code, 'principal'],
   [/^(?<code>[A-Z]{2,5})\s*-\s*Commission\s+(?<ref>\S+)/, (g) => AEPS_CODES[g.code] || g.code, 'commission'],
   [/^Easebuzz Payment TxnID:\s*(?<ref>\S+)/i, () => 'Payment gateway', 'principal'],

@@ -551,7 +551,12 @@ export const pairDay = ({ entries, candidates, ours }) => {
     }
     if (e.role === 'principal') {
       used.add(String(t._id));
-      if (e.ref) byRef.set(String(e.ref), t);
+      // A cash deposit is keyed by the customer's Aadhaar, which repeats: a ref two
+      // principals share points at neither, so their refunds fall back to time.
+      if (e.ref) {
+        const k = String(e.ref);
+        byRef.set(k, byRef.has(k) && byRef.get(k) !== t ? null : t);
+      }
     }
     const key = String(t._id);
     if (byTxn.has(key)) byTxn.get(key).entries.push(e);

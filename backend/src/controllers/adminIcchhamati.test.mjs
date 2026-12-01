@@ -190,6 +190,28 @@ assert.deepEqual(state.alerted, {}, 'back above the line re-arms the alert');
   assert.deepEqual(rows.map((r) => [r.txn.transactionId, r.entries.map((e) => e.id)]), [['B', [3]], ['A', [2, 4]]]);
 }
 
+// Cash deposit, live 2026-12-01: each failed deposit is a debit then a refund,
+// keyed by the customer's Aadhaar, the same Aadhaar three times in a row.
+assert.deepEqual(parsed('CD - Transaction Failled & Refund - 810737045026'), { label: 'AEPS cash deposit', role: 'refund', ref: '810737045026' });
+{
+  const cd = (id, iso) => ({ _id: id, transactionId: id, type: 'AEPS_DEPOSIT', status: 'FAILED', amount: 4000, createdAt: new Date(iso), metadata: {} });
+  const ours = [cd('A', '2026-12-01T06:43:50Z'), cd('B', '2026-12-01T06:44:48Z'), cd('C', '2026-12-01T06:45:22Z')];
+  const line = (id, details, type, date) => ({ id, ...parseLedgerDetails(details), details, type, amount: 4000, date });
+  const rows = pairDay({
+    entries: [
+      line(6, 'CD - Transaction Failled & Refund - 810737045026', 'CR', '2026-12-01 12:15:30'),
+      line(5, 'CD - Transaction 810737045026', 'DR', '2026-12-01 12:15:22'),
+      line(4, 'CD - Transaction Failled & Refund - 810737045026', 'CR', '2026-12-01 12:14:51'),
+      line(3, 'CD - Transaction 810737045026', 'DR', '2026-12-01 12:14:49'),
+      line(2, 'CD - Transaction Failled & Refund - 810737045026', 'CR', '2026-12-01 12:13:53'),
+      line(1, 'CD - Transaction 810737045026', 'DR', '2026-12-01 12:13:50'),
+    ],
+    candidates: ours,
+    ours,
+  });
+  assert.deepEqual(rows.map((r) => [r.txn?.transactionId, r.entries.map((e) => e.id)]), [['C', [5, 6]], ['B', [3, 4]], ['A', [1, 2]]]);
+}
+
 // Admin only.
 for (const handler of [getStatusCheck, setLowBalanceAlert, getSideBySide]) {
   let c;
