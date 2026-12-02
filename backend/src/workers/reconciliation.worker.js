@@ -13,8 +13,40 @@ import { syncUpiCashWithdrawal } from '../utils/upiCashWithdrawal.js';
 /** How long an unpaid payment link is still asked about. */
 const COLLECTION_WATCH_MS = 24 * 60 * 60 * 1000;
 
+/** Payouts younger than this are checked every minute; older ones ride the 5-minute pass below. */
+const PAYOUT_FAST_WATCH_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Icchhamati sends no callback for a payout, so the listing is the only way a
+ * cancelled or settled DMT reaches us. The 5-minute pass skips anything under
+ * 5 minutes old, which left a payout the provider had already failed showing
+ * pending (and its money held) for up to 10 minutes. Recent ones are asked
+ * every minute instead. Overlap with the 5-minute pass is safe:
+ * resolveTransaction only moves a PROCESSING row once.
+ */
+export const reconcileRecentPayouts = async () => {
+  const payouts = await Transaction.find({
+    status: 'PROCESSING',
+    type: { $in: ['DMT', 'AEPS_SETTLEMENT'] },
+    'metadata.provider': 'ICCHHAMATI',
+    createdAt: { $gt: new Date(Date.now() - PAYOUT_FAST_WATCH_MS), $lt: new Date(Date.now() - 30 * 1000) },
+  });
+  for (const txn of payouts) {
+    try {
+      const { finalStatus } = await reconcileIcchhamatiPayout(txn);
+      if (finalStatus !== 'PROCESSING') console.log(`CRON: ${txn.type} ${txn.transactionId} resolved as ${finalStatus}`);
+    } catch (error) {
+      console.error(`CRON: Payout reconciliation failed for ${txn.transactionId}:`, error.message);
+    }
+  }
+};
+
 export const startReconciliationWorker = () => {
   console.log('CRON: Transaction Reconciliation Worker started.');
+
+  cron.schedule('* * * * *', () =>
+    reconcileRecentPayouts().catch((error) => console.error('CRON Error during payout check:', error))
+  );
 
   cron.schedule('*/5 * * * *', async () => {
     console.log('CRON: Running pending transactions check...');
