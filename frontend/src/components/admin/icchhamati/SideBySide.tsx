@@ -4,7 +4,7 @@ import { BUTTON, FIELD, inr, serviceLabel, useApiGet } from '../../distributor/s
 import { Empty, Panel } from '../../distributor/ui';
 import { ROLE_LABEL, signed, timeOf, todayIst, type LedgerRow, type OurTxn, type ViewProps } from './shared';
 
-type Balance = { main: number; aeps: number; delta: { main: number; aeps: number }; commission: number; tds: number };
+type Balance = { main: number; aeps: number; delta: { main: number; aeps: number }; commission: number; tds: number; refund?: { main: number; aeps: number } };
 type Line = Pick<LedgerRow, 'id' | 'date' | 'details' | 'label' | 'role' | 'ref' | 'type' | 'amount' | 'balance'> & { wallet: string };
 type Row = {
     /** Statement lines of one transaction, principal first. */
@@ -61,6 +61,7 @@ const Ours = ({ t, onOpen }: { t: NonNullable<Row['ours']>; onOpen: () => void }
                 <p className={`lp-figure text-[15px] ${principal > 0 ? 'text-[var(--lp-positive)]' : 'text-foreground'}`}>{w ? change(principal) : inr.format(t.amount)}</p>
                 {w && w.commission > 0 && <p className="lp-figure mt-0.5 text-xs text-muted-foreground">{change(w.commission)} commission</p>}
                 {w && w.tds > 0 && <p className="lp-figure mt-0.5 text-xs text-muted-foreground">{change(-w.tds)} TDS</p>}
+                {w?.refund && <p className="lp-figure mt-0.5 text-xs text-muted-foreground">{change(trade ? w.refund.aeps : w.refund.main)} refund</p>}
                 <p className="lp-figure mt-0.5 text-xs text-muted-foreground">{w ? `${trade ? 'Trade' : 'Utility'} bal ${inr.format(trade ? w.aeps : w.main)}` : 'Balance unknown'}</p>
             </div>
         </button>

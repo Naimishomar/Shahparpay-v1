@@ -573,6 +573,17 @@ export const pairDay = ({ entries, candidates, ours }) => {
   return [...rows, ...only].sort((a, b) => at(b) - at(a));
 };
 
+/**
+ * A failed transaction's wallet refund is its own ledger row, REF-<id>: one
+ * transaction is one row here, so the refund joins it and the balance is after it.
+ */
+const withRefund = (byId, id) => {
+  const w = byId?.get(id);
+  if (!w) return null;
+  const r = byId.get(`REF-${id}`) || byId.get(`REFUND-${id}`);
+  return r ? { ...w, main: r.main, aeps: r.aeps, refund: r.delta } : w;
+};
+
 /** GET /api/admin/icchhamati/side-by-side?date=YYYY-MM-DD (IST day, today by default) */
 export const getSideBySide = async (req, res) => {
   if (forbid(req, res)) return;
@@ -619,7 +630,7 @@ export const getSideBySide = async (req, res) => {
           })),
           ours: txn && {
             ...toOurs(txn),
-            wallet: txn.userId ? balances.get(String(txn.userId._id))?.get(String(txn.transactionId)) ?? null : null,
+            wallet: txn.userId ? withRefund(balances.get(String(txn.userId._id)), String(txn.transactionId)) : null,
           },
         })),
       },
