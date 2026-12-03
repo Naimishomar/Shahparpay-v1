@@ -52,6 +52,7 @@ assert.deepEqual(parsed('MOVE_TO Charge 426820110000415'), { label: 'Payout char
 assert.deepEqual(parsed('MOVE_TO Failed & Refund - 426820110000415'), { label: 'Payout', role: 'refund', ref: '426820110000415' });
 assert.deepEqual(parsed('Refund of Move to Charge 426820110000415'), { label: 'Payout charge', role: 'refund', ref: '426820110000415' });
 assert.deepEqual(parsed('Easebuzz Payment TxnID: PG7951472146370365'), { label: 'Payment gateway', role: 'principal', ref: 'PG7951472146370365' });
+assert.deepEqual(parsed('Payment Mode Credit Card Card Category NA Status Success Amount Paid 1000 Service Charge - 30'), { label: 'Payment gateway', role: 'charge', ref: null });
 assert.deepEqual(parsed('Account Verification - 426820110000415'), { label: 'Account verification', role: 'charge', ref: '426820110000415' });
 assert.equal(parsed('TDS').role, 'tds');
 // Older lines, seen on the Utility wallet: "Recharge" is not a charge.

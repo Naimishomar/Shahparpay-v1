@@ -33,6 +33,8 @@ const RULES = [
   [/^(?<code>[A-Z]{2,5})\s*-\s*Transaction\s+(?<ref>\S+)/, (g) => AEPS_CODES[g.code] || g.code, 'principal'],
   [/^(?<code>[A-Z]{2,5})\s*-\s*Commission\s+(?<ref>\S+)/, (g) => AEPS_CODES[g.code] || g.code, 'commission'],
   [/^Easebuzz Payment TxnID:\s*(?<ref>\S+)/i, () => 'Payment gateway', 'principal'],
+  // "Payment Mode Credit Card Card Category NA Status Success Amount Paid 1000 Service Charge - 30": the gateway's fee, no reference.
+  [/^Payment Mode\b.*\bService Charge\b/i, () => 'Payment gateway', 'charge'],
   [/^(?<label>Account|Pan|Aadhar|Aadhaar) Verification\s*-\s*(?<ref>\S+)/i, (g) => `${g.label} verification`, 'charge'],
   // "Bill Payment Failed & Refunded - X", "Recharge Failed & Refunded: X", "Recharge Failed & Refund Bill Payment - X".
   [/^(?<label>[A-Za-z ]+?) Failed & Refund(?:ed)?\b.*?(?<ref>[A-Za-z0-9]{6,})?$/i, (g) => g.label, 'refund'],
@@ -46,7 +48,7 @@ export const parseLedgerDetails = (details) => {
   if (/^TDS\b/i.test(text)) return { label: 'TDS', role: 'tds', ref: null };
   for (const [pattern, label, role] of RULES) {
     const m = text.match(pattern);
-    if (m) return { label: label(m.groups), role, ref: m.groups.ref ?? null };
+    if (m) return { label: label(m.groups), role, ref: m.groups?.ref ?? null };
   }
   // A whole word: "Recharge" is not a charge.
   if (/\bcharge\b/i.test(text)) return { label: text, role: 'charge', ref: null };
