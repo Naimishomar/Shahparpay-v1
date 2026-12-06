@@ -170,7 +170,7 @@ export const SERVICE_ITEMS: MenuEntry[] = [
   { name: 'Lead Generation', route: 'LeadGeneration', icon: 'account-plus-outline', hint: 'Loans & cards', group: 'Government' },
 
   { name: 'Commission Slab', route: 'CommissionSlab', icon: 'percent-outline', hint: 'What you earn on every service', group: 'Account' },
-  { name: 'PaySprint Wallet', route: 'PaysprintWallet', icon: 'wallet-outline', hint: 'Move to Main, settle to bank', group: 'Banking' },
+  { name: 'AEPS Wallet Settlement', route: 'PaysprintWallet', icon: 'wallet-outline', hint: 'Settle to bank, move to Main', group: 'Banking' },
   { name: 'KYC Status', route: 'KycStatus', icon: 'shield-check-outline', hint: 'PaySprint verification', group: 'Account' },
   { name: 'Support Center', route: 'Support', icon: 'headset', hint: 'Raise an issue', group: 'Account' },
 ];
@@ -271,9 +271,8 @@ export const API_ENDPOINTS = {
     dailyAuth: '/api/aeps/daily-auth',
   },
   // Icchhamati (Fingpay) AEPS.
-  // PaySprint's AEPS / Main wallets (kept apart from Utility / Trade).
+  // A PaySprint retailer's AEPS -> Main transfer and PaySprint payout settlement.
   psWallet: {
-    balance: '/api/aeps/paysprint-wallet/balance',
     transfer: '/api/aeps/paysprint-wallet/transfer',
     history: '/api/aeps/paysprint-wallet/history',
     banks: '/api/aeps/paysprint-wallet/banks',
@@ -390,6 +389,9 @@ export const API_ENDPOINTS = {
     delete: '/api/fund-request/delete', // append /:id
   },
   matm: {
+    // PaySprint (Fino) SDK launch parameters and status; /request serves both providers.
+    config: '/api/matm/config',
+    status: '/api/matm/status',
     request: '/api/matm/request',
     history: '/api/matm/history',
     sdk: '/api/matm/sdk',

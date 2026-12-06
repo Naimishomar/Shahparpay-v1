@@ -24,7 +24,7 @@ import { useAuth } from '@/context/AuthContext';
 import { NotificationBell } from '@/components/layout/NotificationBell';
 import { IconTile, GradientFill } from '@/components/ui/Gradient';
 import { useResponsive } from '@/hooks/useResponsive';
-import { isRouteEnabled } from '@/constants/services';
+import { isRouteEnabled, usesAepsProvider, walletNames } from '@/constants/services';
 import api from '@/services/api';
 
 // Mirrors frontend/src/pages/Dashboard.tsx: same range options, stats, quick
@@ -175,16 +175,12 @@ export const DashboardScreen: React.FC = () => {
   const go = (route: string, params?: object) => () => navigation.navigate(route, params);
 
   const b = balances.data;
+  // A PaySprint retailer's same two wallets go by AEPS / Main.
+  const names = walletNames(user);
+  const onPaysprint = usesAepsProvider(user, 'paysprint');
   const wallets: { key: string; icon: string; label: string; amount?: number; route?: string }[] = [
-    { key: 'aeps', icon: 'wallet-outline', label: 'Trade Wallet', amount: b?.aepsBalance },
-    { key: 'main', icon: 'wallet-outline', label: 'Utility Wallet', amount: b?.mainBalance },
-    // PaySprint's own pair, only when the admin put the retailer on PaySprint; never mixed with the two above.
-    ...(b?.paysprint
-      ? [
-          { key: 'psAeps', icon: 'wallet-outline', label: 'PaySprint AEPS Wallet', amount: b.paysprint.aepsBalance, route: 'PaysprintWallet' },
-          { key: 'psMain', icon: 'wallet-outline', label: 'PaySprint Main Wallet', amount: b.paysprint.mainBalance, route: 'PaysprintWallet' },
-        ]
-      : []),
+    { key: 'aeps', icon: 'wallet-outline', label: names.aeps, amount: b?.aepsBalance, route: onPaysprint ? 'PaysprintWallet' : undefined },
+    { key: 'main', icon: 'wallet-outline', label: names.main, amount: b?.mainBalance },
   ];
   const quickActions = QUICK_ACTIONS.filter((a) => isRouteEnabled(user, a.route));
 

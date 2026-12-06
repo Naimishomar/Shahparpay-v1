@@ -20,7 +20,7 @@ const GROUPS: { title: string; items: { label: string; route: string; icon: stri
       { label: 'Micro ATM', route: 'MATM', icon: 'credit-card-outline' },
       { label: 'DMT', route: 'DMT', icon: 'bank-transfer' },
       { label: 'UPI cash withdrawal', route: 'UpiCashWithdrawal', icon: 'qrcode-scan' },
-      { label: 'PaySprint wallet', route: 'PaysprintWallet', icon: 'wallet-outline' },
+      { label: 'AEPS wallet settlement', route: 'PaysprintWallet', icon: 'wallet-outline' },
     ],
   },
   {

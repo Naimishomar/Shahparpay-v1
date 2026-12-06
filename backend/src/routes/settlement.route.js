@@ -15,11 +15,14 @@ import {
   getSettlementHistory,
 } from '../controllers/settlement.controller.js';
 import { authMiddlewares } from '../middlewares/auth.middleware.js';
+import { requireAepsProvider } from '../middlewares/service.middleware.js';
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
 
-router.use(authMiddlewares);
+// Trade wallet settlement over Icchhamati payout. A PaySprint retailer settles
+// over PaySprint payout instead (/api/aeps/paysprint-wallet).
+router.use(authMiddlewares, requireAepsProvider('icchhamati'));
 
 router.get('/saved-banks', getSavedBanks);
 router.get('/sync-banks', syncSavedBanks);

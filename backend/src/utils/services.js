@@ -32,17 +32,28 @@ export const parseDisabledServices = (value) => {
   return [...new Set(list.filter((key) => SERVICE_KEYS.includes(key)))];
 };
 
-/** The AEPS choices for a retailer, set by the admin: one provider or both. */
-export const AEPS_PROVIDERS = ['paysprint', 'icchhamati', 'both'];
+/**
+ * The provider a retailer works on, set by the admin: exactly one. A retailer
+ * never works on both, so their two wallets only ever hold one provider's money.
+ */
+export const AEPS_PROVIDERS = ['paysprint', 'icchhamati'];
 
-// Retailers stored before the admin picked are on Icchhamati.
-export const aepsProviderOf = (retailer) => retailer?.aepsProvider || 'icchhamati';
+// Not chosen yet, or the retired 'both': Icchhamati.
+export const aepsProviderOf = (retailer) => (retailer?.aepsProvider === 'paysprint' ? 'paysprint' : 'icchhamati');
 
-/** Whether the retailer may use this provider's AEPS. */
-export const usesAepsProvider = (retailer, provider) => {
-  const chosen = aepsProviderOf(retailer);
-  return chosen === 'both' || chosen === provider;
-};
+/** Whether the retailer is on this provider. */
+export const usesAepsProvider = (retailer, provider) => aepsProviderOf(retailer) === provider;
+
+/**
+ * What a PaySprint retailer gets: AEPS (balance enquiry, cash withdrawal, mini
+ * statement, cash deposit), PaySprint Micro ATM, PAN, TaxSuite and Lead
+ * Generation. Everything else is Icchhamati's and is refused for them.
+ * An Icchhamati retailer keeps every service.
+ */
+export const PAYSPRINT_SERVICES = ['aeps', 'matm', 'pan', 'itr', 'lead'];
+
+/** Whether the provider offers this service to the retailer. */
+export const providerOffers = (retailer, key) => !usesAepsProvider(retailer, 'paysprint') || PAYSPRINT_SERVICES.includes(key);
 
 /** null for anything that is not a known provider. */
 export const parseAepsProvider = (value) => (AEPS_PROVIDERS.includes(value) ? value : null);
@@ -89,7 +100,7 @@ export const aepsKycDone = (retailer) =>
 export const aepsKycDoneFilter = () => ({
   $or: [
     { aepsProvider: { $ne: 'paysprint' }, 'icchhamatiAeps.step': { $in: AEPS_KYC_DONE_STEPS } },
-    { aepsProvider: { $in: ['paysprint', 'both'] }, 'activeAepsPipes.0': { $exists: true } },
+    { aepsProvider: 'paysprint', 'activeAepsPipes.0': { $exists: true } },
   ],
 });
 export const aepsKycPendingFilter = () => ({ $nor: aepsKycDoneFilter().$or });

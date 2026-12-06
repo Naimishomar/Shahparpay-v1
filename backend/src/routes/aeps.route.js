@@ -11,7 +11,6 @@ import {
   verifyMerchantOtp,
   dailyAuth,
   getMerchantStatus,
-  aadhaarPay,
   getPidOptions,
   activateMerchant,
   initiateAepsTxnOtp,
@@ -56,7 +55,7 @@ router.post('/balance-enquiry', authMiddlewares, requireService('aeps'), payspri
 router.post('/initiate-otp', authMiddlewares, requireService('aeps'), paysprint, initiateAepsTxnOtp);
 router.post('/cash-withdrawal', authMiddlewares, requireService('aeps'), paysprint, cashWithdrawal);
 router.post('/cash-deposit', authMiddlewares, requireService('aeps'), paysprint, cashDeposit);
-router.post('/aadhaar-pay', authMiddlewares, requireService('aeps'), paysprint, aadhaarPay);
+// No Aadhaar Pay on PaySprint: a PaySprint retailer gets BE, CW, MS and CD only.
 router.post('/mini-statement', authMiddlewares, requireService('aeps'), paysprint, miniStatement);
 router.post('/txn-status', authMiddlewares, paysprint, cashWithdrawalTxnStatus);
 

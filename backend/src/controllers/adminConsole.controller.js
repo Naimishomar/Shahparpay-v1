@@ -16,9 +16,7 @@ import MoneyTransfer from '../models/moneyTransfer.model.js';
 import DmtTransaction from '../models/dmtTransaction.model.js';
 import Otp from '../models/otp.model.js';
 import { SERVICE_TYPES, ALLOWED_DAYS, windowFor } from './distributorAnalytics.controller.js';
-import { PaysprintAepsWallet, PaysprintMainWallet } from '../models/paysprintWallet.model.js';
-import { ensurePaysprintWallets } from './paysprintWallet.controller.js';
-import { parseServicesUpdate, parseAepsProvider, usesAepsProvider, aepsKycDoneFilter, aepsKycPendingFilter } from '../utils/services.js';
+import { parseServicesUpdate, parseAepsProvider, aepsKycDoneFilter, aepsKycPendingFilter } from '../utils/services.js';
 import { logActivity } from '../utils/activity.js';
 import { sendAccountApprovedEmail, sendUserNoticeEmail, USER_NOTICE_REASONS } from '../utils/email.js';
 import { refreshAepsStep, correctDraftDetails } from './icchhamatiAeps.controller.js';
@@ -398,12 +396,6 @@ export const getUserDetail = async (req, res) => {
       : [];
     const txnUsers = p.role === 'retailer' ? [p.oid] : network.map((r) => r._id);
 
-    const [psAeps, psMain] = p.role === 'retailer'
-      ? await Promise.all([
-          PaysprintAepsWallet.findOne({ userId: p.oid }).select('balance').lean(),
-          PaysprintMainWallet.findOne({ userId: p.oid }).select('balance').lean(),
-        ])
-      : [null, null];
     const [wallets, [stats], recentTxns, activity, fundRequests, perRetailer] = await Promise.all([
       balances([p.oid]),
       Transaction.aggregate([
@@ -455,8 +447,6 @@ export const getUserDetail = async (req, res) => {
         wallets: {
           main: wallets.main.get(p.id) || 0,
           aeps: wallets.aeps.get(p.id) || 0,
-          // PaySprint's own pair, apart from Utility / Trade; null for a retailer never on PaySprint.
-          paysprint: psAeps || psMain ? { aeps: psAeps?.balance || 0, main: psMain?.balance || 0 } : null,
         },
         stats: {
           count: stats?.count || 0,
@@ -609,7 +599,6 @@ export const setRetailerVerification = async (req, res) => {
     // Placement is only decided here for a self signup; a distributor's retailer keeps theirs.
     if (status === 'approved' && retailer.signupSource === 'self') await placeRetailer(retailer, distributor);
     await retailer.save();
-    if (status === 'approved' && usesAepsProvider(retailer, 'paysprint')) await ensurePaysprintWallets(retailer._id);
 
     // Only on the change to approved, so re-saving an approved account sends nothing. Not awaited.
     if (status === 'approved' && !wasApproved) {
@@ -719,22 +708,6 @@ export const sendUserNotice = async (req, res) => {
   }
 };
 
-/**
- * Taking a retailer off PaySprint shuts them out of its wallets, so it is
- * refused while either still holds money. Returns the reason, or null.
- */
-export const paysprintRemovalBlock = async (retailerId, nextProvider) => {
-  if (usesAepsProvider({ aepsProvider: nextProvider }, 'paysprint')) return null;
-  const [aeps, main] = await Promise.all([
-    PaysprintAepsWallet.findOne({ userId: retailerId }).select('balance').lean(),
-    PaysprintMainWallet.findOne({ userId: retailerId }).select('balance').lean(),
-  ]);
-  const held = (aeps?.balance || 0) + (main?.balance || 0);
-  return held > 0
-    ? `This retailer's PaySprint wallets still hold ₹${held.toFixed(2)}. They must settle it before PaySprint is switched off.`
-    : null;
-};
-
 /** PUT /api/admin/console/retailers/:id/services  { disabledServices?: string[], aepsProvider?: string } */
 export const setRetailerServices = async (req, res) => {
   try {
@@ -743,13 +716,7 @@ export const setRetailerServices = async (req, res) => {
     const update = parseServicesUpdate(req.body);
     if (update.error) return res.status(400).json({ success: false, message: update.error });
 
-    if (update.set.aepsProvider) {
-      const blocked = await paysprintRemovalBlock(req.params.id, update.set.aepsProvider);
-      if (blocked) return res.status(400).json({ success: false, message: blocked });
-    }
-
     const retailer = await Retailer.findByIdAndUpdate(req.params.id, { $set: update.set }, { new: true }).select('name disabledServices aepsProvider');
-    if (retailer && usesAepsProvider(retailer, 'paysprint')) await ensurePaysprintWallets(retailer._id);
     if (!retailer) return res.status(404).json({ success: false, message: 'Retailer not found' });
 
     logActivity({
@@ -872,8 +839,6 @@ export const deletePendingRetailer = async (req, res) => {
       MainWallet.deleteMany(byUser),
       AepsWallet.deleteMany(byUser),
       QrWallet.deleteMany(byUser),
-      PaysprintAepsWallet.deleteMany(byUser),
-      PaysprintMainWallet.deleteMany(byUser),
       BankAccount.deleteMany(byUser),
       Lead.deleteMany(byUser),
       MoneyTransfer.deleteMany(byUser),

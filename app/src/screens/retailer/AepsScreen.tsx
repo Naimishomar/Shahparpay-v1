@@ -34,7 +34,7 @@ import { useAuth } from '@/context/AuthContext';
 import { AEPS_OTP_THRESHOLD, PAYSPRINT_AEPS_OTP_THRESHOLD, AEPS_MAX_WITHDRAWAL } from '@/constants';
 import { checkLocationReady, coordsPayload } from '@/services/location';
 import api from '@/services/api';
-import { aepsProviderOf, usesAepsProvider } from '@/constants/services';
+import { usesAepsProvider } from '@/constants/services';
 import {
   IcchhamatiOnboardingSheet,
   providerDeviceName,
@@ -303,14 +303,9 @@ export const AepsScreen: React.FC = () => {
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
 
   const merchantcode = user?.retailerId || user?.code;
-  // Same screen, two providers. A retailer on both switches between them;
-  // each keeps its own onboarding and daily login.
-  // On both, nothing loads (and no onboarding or daily login opens) until the
-  // retailer picks one; not remembered across visits, as on the web.
-  const onBoth = aepsProviderOf(user) === 'both';
-  const [active, setActive] = useState<'paysprint' | 'icchhamati' | null>(null);
+  // Same screen, the retailer's one provider: PaySprint or Icchhamati.
   const navigation = useNavigation<any>();
-  const icch = onBoth ? active === 'icchhamati' : usesAepsProvider(user, 'icchhamati');
+  const icch = usesAepsProvider(user, 'icchhamati');
   const otpThreshold = icch ? AEPS_OTP_THRESHOLD : PAYSPRINT_AEPS_OTP_THRESHOLD;
   const [onboarding, setOnboarding] = useState<null | 'AEPS' | 'AP'>(null);
   // Fingpay refused with "Device Changed Please do 2fa" (FP069) while
@@ -318,17 +313,16 @@ export const AepsScreen: React.FC = () => {
   const [redo2fa, setRedo2fa] = useState(false);
 
   const status = useAsync<any>(async () => {
-    if (onBoth && !active) return null;
     if (!icch) return (await api.getAepsMerchantStatus({ merchantcode })).data;
     const response = await api.icchAepsStatus();
     if (!response?.success) throw new Error(response?.message || 'Could not load AEPS status.');
     return response.data;
-  }, [merchantcode, icch, onBoth && !active]);
+  }, [merchantcode, icch]);
   const isDeposit = service === 'deposit';
   const banks = useAsync<Bank[]>(
     async () =>
-      onBoth && !active ? [] : (await (icch ? api.icchAepsBanks(isDeposit ? 'CD' : undefined) : api.getAepsBanks())).data ?? [],
-    [icch, isDeposit, onBoth && !active]
+      (await (icch ? api.icchAepsBanks(isDeposit ? 'CD' : undefined) : api.getAepsBanks())).data ?? [],
+    [icch, isDeposit]
   );
   // A bank picked from one list may not be on the other.
   useEffect(() => setBank(null), [icch, isDeposit]);
@@ -354,7 +348,8 @@ export const AepsScreen: React.FC = () => {
   const kycDone = !!status.data?.isMerchantKycComplete;
   const dailyAuthDone = !!status.data?.isDailyAuthDoneToday;
   // Icchhamati cash deposit (CD) is paid from the Trade Wallet.
-  const services = SERVICES;
+  // PaySprint retailers get balance enquiry, mini statement, withdrawal and deposit; no Aadhaar Pay.
+  const services = icch ? SERVICES : SERVICES.filter((s) => s.key !== 'aadhaarpay');
 
   useEffect(() => {
     if (!pipe && activePipes.length) setPipe(activePipes[0]);
@@ -713,7 +708,7 @@ export const AepsScreen: React.FC = () => {
       ? 'Amount'
       : icch
         ? 'Amount (paid from your Trade Wallet)'
-        : 'Amount (paid from your PaySprint AEPS Wallet)';
+        : 'Amount (paid from your AEPS Wallet)';
 
   const gateNote = icch
     ? icchBlocker && !icchStatus
@@ -733,28 +728,6 @@ export const AepsScreen: React.FC = () => {
       : !dailyAuthDone
         ? { text: 'Daily 2FA is pending. Authenticate once to unlock transactions for today.', action: 'Authenticate', onPress: () => setShowDailyAuth(true) }
         : null;
-
-  if (onBoth && !active) {
-    return (
-      <Screen contentStyle={styles.content}>
-        <SectionTitle>Choose AEPS provider</SectionTitle>
-        <Text style={styles.chooseHint}>Each provider has its own onboarding and daily login.</Text>
-        {(['paysprint', 'icchhamati'] as const).map((key) => (
-          <Pressable
-            key={key}
-            onPress={() => setActive(key)}
-            style={({ pressed }) => [styles.select, pressed && { opacity: 0.7 }]}
-            accessibilityRole="button"
-            accessibilityLabel={`Open ${key === 'paysprint' ? 'PaySprint' : 'Icchhamati'} AEPS`}
-          >
-            <MaterialCommunityIcons name="fingerprint" size={22} color={colors.primary} />
-            <Text style={styles.chooseLabel}>{key === 'paysprint' ? 'PaySprint' : 'Icchhamati'}</Text>
-            <Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />
-          </Pressable>
-        ))}
-      </Screen>
-    );
-  }
 
   return (
     <Screen
@@ -778,29 +751,6 @@ export const AepsScreen: React.FC = () => {
         </View>
       }
     >
-      {onBoth && (
-        <View style={styles.gap}>
-          <Segmented
-            scroll={false}
-            options={[
-              { key: 'paysprint', label: 'PaySprint' },
-              { key: 'icchhamati', label: 'Icchhamati' },
-            ]}
-            value={active ?? 'paysprint'}
-            onChange={(next) => {
-              setActive(next);
-              // Nothing from one provider carries over to the other: not the
-              // form, and not its status or bank list while the new ones load.
-              status.setData(null);
-              banks.setData(null);
-              resetForm();
-              setService('balance');
-              setPipe(null);
-            }}
-          />
-        </View>
-      )}
-
       <View>
         {/* Three to a row so every label fits on one or two lines; the selected tile gains an orange border. */}
         <View style={styles.acts} accessibilityRole="radiogroup">
@@ -1214,8 +1164,6 @@ const Note: React.FC<{
 
 const styles = themed((c) => ({
   content: { paddingTop: space.md },
-  chooseHint: { fontSize: t.small, color: c.mutedForeground, marginBottom: space.lg },
-  chooseLabel: { flex: 1, fontSize: t.body, fontWeight: '500', color: c.foreground },
   gap: { marginBottom: space.md },
   field: { marginBottom: space.lg },
   acts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm, marginBottom: space.xl },

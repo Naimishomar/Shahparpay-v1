@@ -7,8 +7,7 @@ import bcrypt from 'bcrypt';
 import Otp from '../models/otp.model.js';
 import { transferBetweenWallets } from '../utils/wallet.util.js';
 import { checkWalletPin } from '../utils/walletPin.js';
-import { usesAepsProvider } from '../utils/services.js';
-import { ensurePaysprintWallets } from './paysprintWallet.controller.js';
+import { aepsProviderOf } from '../utils/services.js';
 
 // Helper to initialize wallets if they don't exist
 const initializeWallets = async (userId, userModel) => {
@@ -45,12 +44,6 @@ export const getBalances = async (req, res) => {
     const { aepsWallet, mainWallet } = await initializeWallets(userId, userModel);
     const qrWallet = await QrWallet.findOne({ userId }).select('balance');
 
-    // A retailer the admin put on PaySprint also has the two PaySprint wallets,
-    // reported apart: their money is for PaySprint services only.
-    const paysprint =
-      req.user.role === 'retailer' && usesAepsProvider(req.user, 'paysprint')
-        ? await ensurePaysprintWallets(userId).then(({ aeps, main }) => ({ aepsBalance: aeps.balance, mainBalance: main.balance }))
-        : null;
 
     return res.status(200).json({
       success: true,
@@ -59,7 +52,8 @@ export const getBalances = async (req, res) => {
         mainBalance: mainWallet.balance,
         qrBalance: qrWallet?.balance ?? 0,
         hasPin: !!aepsWallet.pin,
-        paysprint,
+        // Which provider's names the wallets go by: Trade / Utility or AEPS / Main.
+        provider: req.user.role === 'retailer' ? aepsProviderOf(req.user) : null,
       },
     });
   } catch (error) {

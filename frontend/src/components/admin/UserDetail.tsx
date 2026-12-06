@@ -14,7 +14,7 @@ import { ALERT_ERROR } from '../landing/ui';
 type Detail = {
     role: 'retailer' | 'distributor';
     user: any;
-    wallets: { main: number; aeps: number; paysprint?: { aeps: number; main: number } | null };
+    wallets: { main: number; aeps: number };
     stats: { count: number; success: number; failed: number; volume: number; earned: number; lastTxnAt: string | null };
     recentTransactions: any[];
     activity: Activity[];
@@ -209,15 +209,14 @@ const UserDetail = ({
     const successRate = data.stats.count ? Math.round((data.stats.success / data.stats.count) * 100) : null;
 
     const isRetailer = role === 'retailer';
+    const isPaysprintRetailer = isRetailer && aepsProviderOf(user) === 'paysprint';
     const pending = isRetailer && (user.verificationStatus === 'pending' || user.verificationStatus === 'rejected');
 
     const stats = [
-        { label: 'Utility wallet', value: inr.format(data.wallets.main) },
-        { label: 'Trade wallet', value: inr.format(data.wallets.aeps) },
-        ...(data.wallets.paysprint ? [
-            { label: 'PaySprint AEPS', value: inr.format(data.wallets.paysprint.aeps) },
-            { label: 'PaySprint Main', value: inr.format(data.wallets.paysprint.main) },
-        ] : []),
+        // A PaySprint retailer's same two wallets go by Main / AEPS.
+        { label: isPaysprintRetailer ? 'Main wallet' : 'Utility wallet', value: inr.format(data.wallets.main) },
+        { label: isPaysprintRetailer ? 'AEPS wallet' : 'Trade wallet', value: inr.format(data.wallets.aeps) },
+
         { label: isRetailer ? 'Lifetime volume' : 'Network volume', value: inrShort(data.stats.volume), hint: `${data.stats.count.toLocaleString('en-IN')} txns`, onClick: () => onOpenTransactions(txnFilter) },
         { label: 'Commission earned', value: inr.format(data.stats.earned) },
         { label: 'Success rate', value: successRate === null ? '—' : `${successRate}%`, hint: data.stats.failed ? `${data.stats.failed} failed` : undefined },
@@ -320,7 +319,7 @@ const UserDetail = ({
                             <div className="flex flex-col gap-3 border-t px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                                 <div>
                                     <p className="text-sm text-foreground">AEPS provider</p>
-                                    <p className="text-[13px] text-muted-foreground">With both, the retailer picks one on the AEPS page and onboards on each separately.</p>
+                                    <p className="text-[13px] text-muted-foreground">One provider only. PaySprint retailers get AEPS, Micro ATM, PAN, TaxSuite and leads; Icchhamati retailers get every service. Their wallets carry over.</p>
                                 </div>
                                 <AepsProviderPicker value={aepsProviderOf(user)} onChange={setAepsProvider} disabled={busy !== null} />
                             </div>

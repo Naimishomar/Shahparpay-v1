@@ -1,7 +1,6 @@
 import express from 'express';
 import multer from 'multer';
 import {
-  getPaysprintBalances,
   transferAepsToMain,
   getBanks,
   syncBanks,
@@ -19,7 +18,6 @@ import {
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 4 } });
 
-router.get('/balance', getPaysprintBalances);
 router.post('/transfer', transferAepsToMain);
 router.get('/history', getHistory);
 

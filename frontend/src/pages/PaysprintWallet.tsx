@@ -8,10 +8,10 @@ import { txnRef } from '@/lib/txnRef';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 /**
- * The retailer's PaySprint AEPS and Main wallets, kept apart from Utility /
- * Trade: move PaySprint AEPS to PaySprint Main (what pays PaySprint's charges)
- * and settle PaySprint AEPS to the bank over PaySprint payout.
- * Backend: /api/aeps/paysprint-wallet.
+ * A PaySprint retailer's AEPS and Main wallets: move AEPS to Main (Main pays
+ * PAN, TaxSuite and PaySprint's charges; fund requests fill it too) and settle
+ * AEPS to the bank over PaySprint payout. Backend: /api/aeps/paysprint-wallet;
+ * balances from /api/wallet/balance like everyone's.
  */
 
 const API = `${import.meta.env.VITE_BACKEND_URL}/api/aeps/paysprint-wallet`;
@@ -43,7 +43,7 @@ const PaysprintWallet = () => {
     const [bankForm, setBankForm] = useState({ accountNumber: '', ifscCode: '', bankName: '', accountHolderName: '', accountType: 'PRIMARY' });
     const [docFor, setDocFor] = useState<string | null>(null);
 
-    const loadBalance = useCallback(() => axios.get(`${API}/balance`, headers).then((r) => r.data.success && setBalance(r.data.data)).catch(() => {}),
+    const loadBalance = useCallback(() => axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/wallet/balance`, headers).then((r) => r.data.success && setBalance({ aepsBalance: r.data.data.aepsBalance, mainBalance: r.data.data.mainBalance })).catch(() => {}),
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [token]);
     const loadBanks = useCallback(() => axios.get(`${API}/banks`, headers).then((r) => r.data.success && setBanks(r.data.data || [])).catch(() => {}),
@@ -156,28 +156,28 @@ const PaysprintWallet = () => {
                 <div className="flex items-center gap-3">
                     <div className="icon-chip rounded-2xl p-3"><Wallet className="h-6 w-6" /></div>
                     <div>
-                        <h1 className="text-2xl font-bold tracking-tight">PaySprint Wallet</h1>
-                        <p className="text-sm text-muted-foreground">Only for PaySprint. Your Utility and Trade wallets are separate and are never used here.</p>
+                        <h1 className="text-2xl font-bold tracking-tight">AEPS Wallet Settlement</h1>
+                        <p className="text-sm text-muted-foreground">Settle your AEPS Wallet to your bank through PaySprint, or move money to your Main Wallet.</p>
                     </div>
                 </div>
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
                     <div className="tint-sky rounded-2xl p-4">
-                        <p className="text-xs font-semibold uppercase tracking-wider opacity-70">PaySprint AEPS</p>
+                        <p className="text-xs font-semibold uppercase tracking-wider opacity-70">AEPS Wallet</p>
                         <p className="mt-1 text-2xl font-bold tabular-nums">{inr(balance.aepsBalance)}</p>
-                        <p className="mt-1 text-xs opacity-70">Withdrawals and Aadhaar Pay land here; PaySprint cash deposits are paid from it.</p>
+                        <p className="mt-1 text-xs opacity-70">AEPS and Micro ATM withdrawals land here; cash deposits are paid from it.</p>
                     </div>
                     <div className="tint-peach rounded-2xl p-4">
-                        <p className="text-xs font-semibold uppercase tracking-wider opacity-70">PaySprint Main</p>
+                        <p className="text-xs font-semibold uppercase tracking-wider opacity-70">Main Wallet</p>
                         <p className="mt-1 text-2xl font-bold tabular-nums">{inr(balance.mainBalance)}</p>
-                        <p className="mt-1 text-xs opacity-70">Pays PaySprint charges (onboarding, daily 2FA login).</p>
+                        <p className="mt-1 text-xs opacity-70">Pays PAN, TaxSuite and PaySprint charges (onboarding, daily 2FA login).</p>
                     </div>
                 </div>
             </section>
 
             <div className="grid gap-6 lg:grid-cols-2">
                 <form onSubmit={doTransfer} className={CARD}>
-                    <h2 className="flex items-center gap-2 text-lg font-semibold">PaySprint AEPS <ArrowRight className="h-4 w-4" /> PaySprint Main</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">Done through PaySprint. The only way to fill PaySprint Main.</p>
+                    <h2 className="flex items-center gap-2 text-lg font-semibold">AEPS Wallet <ArrowRight className="h-4 w-4" /> Main Wallet</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">Done through PaySprint. A fund request also fills your Main Wallet.</p>
                     <div className="mt-4 grid gap-3">
                         <input className={INPUT} type="number" min="1" step="0.01" placeholder="Amount" value={transfer.amount} onChange={(e) => setTransfer({ ...transfer, amount: e.target.value })} required />
                         <input className={INPUT} type="password" inputMode="numeric" maxLength={4} placeholder="Wallet PIN" value={transfer.pin} onChange={(e) => setTransfer({ ...transfer, pin: e.target.value.replace(/\D/g, '') })} required />
@@ -188,7 +188,7 @@ const PaysprintWallet = () => {
                 <form onSubmit={doSettle} className={CARD}>
                     <h2 className="flex items-center gap-2 text-lg font-semibold"><Landmark className="h-5 w-5" /> Settle to bank</h2>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        From PaySprint AEPS through PaySprint payout{config ? ` · ${inr(config.limits.min)}–${inr(config.limits.max)} · charge ${inr(fee)} · ${config.hours.start}–${config.hours.end} IST` : ''}.
+                        From your AEPS Wallet through PaySprint payout{config ? ` · ${inr(config.limits.min)}–${inr(config.limits.max)} · charge ${inr(fee)} · ${config.hours.start}–${config.hours.end} IST` : ''}.
                     </p>
                     <div className="mt-4 grid gap-3">
                         <select className={INPUT} value={settle.bankId} onChange={(e) => setSettle({ ...settle, bankId: e.target.value })} required>
@@ -203,7 +203,7 @@ const PaysprintWallet = () => {
                             </select>
                         </div>
                         <input className={INPUT} type="password" inputMode="numeric" maxLength={4} placeholder="Wallet PIN" value={settle.pin} onChange={(e) => setSettle({ ...settle, pin: e.target.value.replace(/\D/g, '') })} required />
-                        {Number(settle.amount) > 0 && <p className="text-xs text-muted-foreground">{inr(Number(settle.amount) + fee)} will leave your PaySprint AEPS wallet.</p>}
+                        {Number(settle.amount) > 0 && <p className="text-xs text-muted-foreground">{inr(Number(settle.amount) + fee)} will leave your AEPS Wallet.</p>}
                         <button className={BUTTON} disabled={busy !== null || config?.hours?.open === false}>{busy === 'settle' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Settle</button>
                     </div>
                 </form>
@@ -287,7 +287,7 @@ const PaysprintWallet = () => {
                                     <tr key={t._id} className="border-t">
                                         <td className="py-2 pr-3 whitespace-nowrap">{new Date(t.createdAt).toLocaleString('en-IN')}</td>
                                         <td className="py-2 pr-3 font-mono text-xs">{txnRef(t)}</td>
-                                        <td className="py-2 pr-3">{historyKind === 'settlement' ? `${t.metadata?.bankName || ''} ${t.metadata?.bankAccount || ''}` : t.metadata?.apiMessage || 'PaySprint AEPS → Main'}</td>
+                                        <td className="py-2 pr-3">{historyKind === 'settlement' ? `${t.metadata?.bankName || ''} ${t.metadata?.bankAccount || ''}` : t.metadata?.apiMessage || 'AEPS → Main'}</td>
                                         <td className="py-2 pr-3 text-right tabular-nums">{inr(t.amount)}</td>
                                         <td className={`py-2 pr-3 ${STATUS_TONE[t.status] || 'text-amber-600'}`}>{t.status}</td>
                                         <td className="py-2">{open && historyKind === 'settlement' && <button type="button" onClick={() => checkSettlement(t.transactionId)} disabled={busy !== null} className={QUIET}>Check</button>}</td>

@@ -163,9 +163,9 @@ const retailerSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
-    // Which AEPS provider the retailer works on, chosen by the admin at approval
-    // and changeable later: one of them, or 'both' (the retailer then picks on
-    // the AEPS page). A retailer only sees and can use those providers' AEPS.
+    // The provider the retailer works on, chosen by the admin at approval and
+    // changeable later: exactly one. PaySprint retailers get only PaySprint's
+    // services (see PAYSPRINT_SERVICES). 'both' is retired; it reads as Icchhamati.
     aepsProvider: {
       type: String,
       enum: ['paysprint', 'icchhamati', 'both'],

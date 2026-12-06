@@ -27,6 +27,11 @@ const Login = page(() => import("./pages/Login"))
 // PaySprint-only pages; a retailer not on PaySprint goes back to /aeps.
 const PaysprintOnly = ({ children }: { children: ReactNode }) =>
   usesAepsProvider(useAuth().user, 'paysprint') ? <>{children}</> : <Navigate to="/aeps" replace />
+// Icchhamati-only pages (Trade settlement); a PaySprint retailer settles on /aeps/paysprint-wallet.
+const IcchhamatiOnly = ({ children }: { children: ReactNode }) => {
+  const { user } = useAuth()
+  return user?.role === 'retailer' && usesAepsProvider(user, 'paysprint') ? <Navigate to="/aeps/paysprint-wallet" replace /> : <>{children}</>
+}
 const Signup = page(() => import("./pages/Signup"))
 const Layout = page(() => import("./pages/Layout"))
 const Dashboard = page(() => import("./pages/Dashboard"))
@@ -69,6 +74,10 @@ const PrivacyPolicy = page(() => import("./pages/PrivacyPolicy"))
 const RetailerTerms = page(() => import("./pages/RetailerTerms"))
 const Profile = page(() => import("./pages/Profile"))
 const IcchhamatiMATM = page(() => import("./pages/IcchhamatiMATM"))
+const MATM = page(() => import("./pages/MATM"))
+
+// Micro ATM on the retailer's provider.
+const MatmPage = () => usesAepsProvider(useAuth().user, 'paysprint') ? <MATM/> : <IcchhamatiMATM/>
 const Support = page(() => import("./pages/Support"))
 const NotFound = page(() => import("./pages/NotFound"))
 
@@ -174,8 +183,8 @@ function App() {
         <Route path="/aeps/paysprint-wallet" element={<PaysprintOnly><PaysprintWallet/></PaysprintOnly>}/>
         <Route path="/commission-slab" element={<CommissionSlab/>}/>
         <Route path="/upi-cash-withdrawal" element={<ServiceGate service="aeps"><UpiCashWithdrawal/></ServiceGate>}/>
-        <Route path="/aeps-settlement" element={<AepsSettlement/>}/>
-        <Route path="/matm" element={<ServiceGate service="matm"><IcchhamatiMATM/></ServiceGate>}/>
+        <Route path="/aeps-settlement" element={<IcchhamatiOnly><AepsSettlement/></IcchhamatiOnly>}/>
+        <Route path="/matm" element={<ServiceGate service="matm"><MatmPage/></ServiceGate>}/>
         <Route path="/dmt" element={<ServiceGate service="dmt"><DMT/></ServiceGate>}/>
         <Route path="/recharge" element={<ServiceGate service="recharge"><Recharge/></ServiceGate>}/>
         <Route path="/bbps" element={<ServiceGate service="bbps"><BBPS/></ServiceGate>}/>

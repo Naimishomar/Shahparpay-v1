@@ -34,8 +34,6 @@ const greeting = () => {
 // Full class strings: Tailwind only ships classes it can find literally.
 const TONES = {
     trade: { tile: 'tint-lavender', icon: 'bg-white/70 text-[#16142E] dark:bg-white/10 dark:text-white', cap: 'text-[#16142E]/70 dark:text-white/70', link: 'text-[#16142E] dark:text-white' },
-    paysprintMain: { tile: 'tint-peach', icon: 'bg-white/70 text-[#16142E] dark:bg-white/10 dark:text-white', cap: 'text-[#16142E]/70 dark:text-white/70', link: 'text-[#16142E] dark:text-white' },
-    paysprintAeps: { tile: 'tint-sky', icon: 'bg-white/70 text-[#16142E] dark:bg-white/10 dark:text-white', cap: 'text-[#16142E]/70 dark:text-white/70', link: 'text-[#16142E] dark:text-white' },
     utility: { tile: 'tint-lime', icon: 'bg-white/70 text-[#16142E] dark:bg-white/10 dark:text-white', cap: 'text-[#16142E]/70 dark:text-white/70', link: 'text-[#16142E] dark:text-white' },
 };
 
@@ -55,7 +53,8 @@ const StatusStrip = () => {
                 .then((res) => res.data?.success && setAepsStep(res.data.data?.step || null))
                 .catch(() => { /* the strip just leaves AEPS out */ });
         }
-        axios.get(`${API}/api/settlement/history`, headers)
+        // Trade settlement is Icchhamati's; a PaySprint retailer's are on /aeps/paysprint-wallet.
+        axios.get(usesAepsProvider(user, 'paysprint') ? `${API}/api/aeps/paysprint-wallet/history` : `${API}/api/settlement/history`, headers)
             .then((res) => {
                 const done = (res.data?.data || []).find((t: any) => t.status === 'SUCCESS');
                 if (done) setLastSettlement({ amount: Number(done.amount) || 0, at: done.createdAt });
@@ -248,7 +247,7 @@ const Header = ({ trigger }: { trigger?: React.ReactNode }) => {
     const reduceMotion = useReducedMotion();
     const { user, token, logout } = useAuth();
     const navigate = useNavigate();
-    const [balances, setBalances] = useState<{ aepsBalance: number; mainBalance: number; adminBalance: number; paysprint?: { aepsBalance: number; mainBalance: number } | null }>({ aepsBalance: 0, mainBalance: 0, adminBalance: 0 });
+    const [balances, setBalances] = useState<{ aepsBalance: number; mainBalance: number; adminBalance: number; provider?: 'paysprint' | 'icchhamati' | null }>({ aepsBalance: 0, mainBalance: 0, adminBalance: 0 });
     const [balancesReady, setBalancesReady] = useState(false);
     // Kept across reloads: a retailer hides the money once for the counter.
     const [hidden, setHidden] = useState(() => localStorage.getItem('hideBalances') === '1');
@@ -276,13 +275,16 @@ const Header = ({ trigger }: { trigger?: React.ReactNode }) => {
     const wallets = user?.role === 'admin'
         ? [{ label: 'Admin Wallet', value: balances.adminBalance, tone: TONES.trade, Icon: Wallet, link: null, note: '' }]
         : [
-            { label: 'Trade Wallet', value: balances.aepsBalance, tone: TONES.trade, Icon: Wallet, link: isRetailer ? { to: '/aeps-settlement', text: 'Withdraw to bank', icon: BanknoteArrowUp } : null, note: 'Money from Icchhamati AEPS, mATM and UPI cash withdrawals, with their commission. Withdraw it to your bank account.' },
-            { label: 'Utility Wallet', value: balances.mainBalance, tone: TONES.utility, Icon: Zap, link: isRetailer ? { to: '/fund-request', text: 'Add money', icon: Plus } : null, note: 'Pays for DMT, recharges, bill payments and PAN. Top it up with a fund request.' },
-            // PaySprint's own pair, only for a retailer the admin put on PaySprint. Never mixed with the two above.
-            ...(isRetailer && balances.paysprint ? [
-                { label: 'PaySprint AEPS', value: balances.paysprint.aepsBalance, tone: TONES.paysprintAeps, Icon: Wallet, link: { to: '/aeps/paysprint-wallet', text: 'Settle or move', icon: BanknoteArrowUp }, note: 'Money from PaySprint AEPS withdrawals and Aadhaar Pay, with their commission; PaySprint cash deposits are paid from it. Settle it to your bank through PaySprint, or move it to PaySprint Main.' },
-                { label: 'PaySprint Main', value: balances.paysprint.mainBalance, tone: TONES.paysprintMain, Icon: Zap, link: { to: '/aeps/paysprint-wallet', text: 'Add from AEPS', icon: Plus }, note: 'Pays PaySprint charges only (onboarding, daily 2FA login). Filled by moving money from your PaySprint AEPS Wallet.' },
-            ] : []),
+            ...(isRetailer && usesAepsProvider(user, 'paysprint')
+                // A PaySprint retailer's same two wallets, under PaySprint's names.
+                ? [
+                    { label: 'AEPS Wallet', value: balances.aepsBalance, tone: TONES.trade, Icon: Wallet, link: { to: '/aeps/paysprint-wallet', text: 'Settle or move', icon: BanknoteArrowUp }, note: 'Money from AEPS and Micro ATM withdrawals, with their commission; cash deposits are paid from it. Settle it to your bank, or move it to your Main Wallet.' },
+                    { label: 'Main Wallet', value: balances.mainBalance, tone: TONES.utility, Icon: Zap, link: { to: '/fund-request', text: 'Add money', icon: Plus }, note: 'Pays for PAN, TaxSuite filing and PaySprint charges. Top it up with a fund request or from your AEPS Wallet.' },
+                ]
+                : [
+                    { label: 'Trade Wallet', value: balances.aepsBalance, tone: TONES.trade, Icon: Wallet, link: isRetailer ? { to: '/aeps-settlement', text: 'Withdraw to bank', icon: BanknoteArrowUp } : null, note: 'Money from AEPS, mATM and UPI cash withdrawals, with their commission. Withdraw it to your bank account.' },
+                    { label: 'Utility Wallet', value: balances.mainBalance, tone: TONES.utility, Icon: Zap, link: isRetailer ? { to: '/fund-request', text: 'Add money', icon: Plus } : null, note: 'Pays for DMT, recharges, bill payments and PAN. Top it up with a fund request.' },
+                ]),
         ];
     const firstName = String(user?.name || '').split(' ')[0];
     // A retailer's distributorId is their parent (an object once populated), so only a distributor's own counts.

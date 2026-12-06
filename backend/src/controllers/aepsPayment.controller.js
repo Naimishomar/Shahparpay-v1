@@ -13,11 +13,12 @@ import { getTwoFactorEndpoints, classifyTwoFactorResponse } from '../utils/aepsT
 import Retailer from '../models/users/retailer.model.js';
 import Distributor from '../models/users/distributor.model.js';
 import Transaction from '../models/transaction.model.js';
-import { PaysprintAepsWallet, PaysprintMainWallet } from '../models/paysprintWallet.model.js';
+import AepsWallet from '../models/aepsWallet.model.js';
+import MainWallet from '../models/mainWallet.model.js';
 
-// Every PaySprint row says so: ledgers, reports and the reconciler read these
-// to keep PaySprint's wallets apart from Icchhamati's Utility / Trade.
-const PS_AEPS_META = { provider: 'paysprint', walletType: 'PS_AEPS' };
+// Every PaySprint row says so: the reconciler asks PaySprint only about these,
+// and Icchhamati's statement reconcile never matches them.
+const PS_AEPS_META = { provider: 'paysprint', walletType: 'AEPS' };
 import {
   applyAepsWithdrawalSuccess,
   applyAepsDepositSuccess,
@@ -605,7 +606,7 @@ export const cashWithdrawal = async (req, res) => {
         amount,
         providerRef: paysprintRef || undefined,
         message: responseData.message || 'Cash withdrawal successful',
-        retailerWallet: PaysprintAepsWallet,
+        retailerWallet: AepsWallet,
       });
 
       if (!credited) {
@@ -660,7 +661,7 @@ export const cashWithdrawal = async (req, res) => {
           amount,
           providerRef: paysprintRef || undefined,
           message: reconciled.data?.message || responseData.message || 'Cash withdrawal successful',
-          retailerWallet: PaysprintAepsWallet,
+          retailerWallet: AepsWallet,
         });
 
         if (credited) {
@@ -827,7 +828,7 @@ export const aadhaarPay = async (req, res) => {
       session.startTransaction();
 
       // PaySprint money stays in the PaySprint AEPS wallet.
-      await PaysprintAepsWallet.findOneAndUpdate(
+      await AepsWallet.findOneAndUpdate(
         { userId: req.user.id, userModel: 'Retailer' },
         { $inc: { balance: Number(amount) } }, // Crediting the full amount to merchant
         { upsert: true, session }
@@ -1040,7 +1041,7 @@ export const cashDeposit = async (req, res) => {
 
     let newTxn;
     try {
-      newTxn = await updateWalletAtomically(req.user.id, 'PS_AEPS', -amountNum, {
+      newTxn = await updateWalletAtomically(req.user.id, 'AEPS', -amountNum, {
         transactionId: referenceNo,
         userId: req.user.id,
         type: 'AEPS_DEPOSIT',
@@ -1136,7 +1137,7 @@ export const cashDeposit = async (req, res) => {
         amount: amountNum,
         providerRef: paysprintRef || undefined,
         message: apiMessage || 'Cash deposit successful',
-        retailerWallet: PaysprintAepsWallet,
+        retailerWallet: AepsWallet,
       });
 
       if (!credited) {
@@ -1177,7 +1178,7 @@ export const cashDeposit = async (req, res) => {
             amount: amountNum,
             providerRef: paysprintRef || undefined,
             message: reconciled.data?.message || 'Cash deposit successful',
-            retailerWallet: PaysprintAepsWallet,
+            retailerWallet: AepsWallet,
           });
 
           if (!credited) {
@@ -1195,7 +1196,7 @@ export const cashDeposit = async (req, res) => {
           });
         }
         if (reconciled.status === 'FAILED') {
-          await updateWalletAtomically(req.user.id, 'PS_AEPS', amountNum, {
+          await updateWalletAtomically(req.user.id, 'AEPS', amountNum, {
             transactionId: `REF-${referenceNo}`,
             userId: req.user.id,
             type: 'AEPS_DEPOSIT_REFUND',
@@ -1226,7 +1227,7 @@ export const cashDeposit = async (req, res) => {
     }
 
     // 6. Clean failure (validation/auth error — bank never touched): refund.
-    await updateWalletAtomically(req.user.id, 'PS_AEPS', amountNum, {
+    await updateWalletAtomically(req.user.id, 'AEPS', amountNum, {
       transactionId: `REF-${referenceNo}`,
       userId: req.user.id,
       type: 'AEPS_DEPOSIT_REFUND',
@@ -1490,13 +1491,13 @@ const deductDailyAuthCharge = async (merchantcode, pipe) => {
   const { updateWalletAtomically } = await import('../utils/wallet.util.js');
   const chargeTxnId = `AUTHCHG${Date.now()}${Math.floor(Math.random() * 1000)}`;
   try {
-    await updateWalletAtomically(retailer._id, 'PS_MAIN', -amount, {
+    await updateWalletAtomically(retailer._id, 'MAIN', -amount, {
       transactionId: chargeTxnId,
       userId: retailer._id,
       type: 'DAILY_AUTH_CHARGE',
       amount,
       status: 'SUCCESS',
-      // PaySprint's charge, from the PaySprint Main wallet: never Utility.
+      // PaySprint's charge, from the retailer's Main wallet.
       metadata: { provider: 'paysprint', pipe, note: `PaySprint daily 2FA auth charge (₹${amount})` },
     });
     return { status: 'SUCCESS', amount, transactionId: chargeTxnId };
@@ -1597,12 +1598,12 @@ export const dailyAuth = async (req, res) => {
     // the retailer can transact, so a charge that fails afterwards is lost.
     const payer = DAILY_AUTH_CHARGE > 0 && (await Retailer.findOne({ retailerId: merchantcode }));
     if (payer && !(await alreadyChargedToday(payer))) {
-      const wallet = await PaysprintMainWallet.findOne({ userId: payer._id }).select('balance');
+      const wallet = await MainWallet.findOne({ userId: payer._id }).select('balance');
       if ((wallet?.balance || 0) < DAILY_AUTH_CHARGE) {
         return res.status(400).json({
           success: false,
           insufficientBalance: true,
-          message: `Insufficient wallet balance. Daily 2FA login costs ₹${DAILY_AUTH_CHARGE}. Move money from your PaySprint AEPS Wallet to your PaySprint Main Wallet.`,
+          message: `Insufficient wallet balance. Daily 2FA login costs ₹${DAILY_AUTH_CHARGE}. Move money from your AEPS Wallet to your Main Wallet, or raise a fund request.`,
         });
       }
     }

@@ -1,4 +1,4 @@
-import { SERVICES, usesAepsProvider } from '../utils/services.js';
+import { SERVICES, usesAepsProvider, providerOffers } from '../utils/services.js';
 import Setting from '../models/setting.model.js';
 
 // Services the admin has switched off for everyone (provider down, maintenance).
@@ -29,6 +29,13 @@ export const requireService = (service) => (req, res, next) => {
       message: `${SERVICES[key]} is temporarily unavailable. Please try again later.`,
     });
   }
+  if (key && !providerOffers(req.user, key)) {
+    return res.status(403).json({
+      success: false,
+      code: 'SERVICE_NOT_ON_PROVIDER',
+      message: `${SERVICES[key]} is not available on your account.`,
+    });
+  }
   if (key && req.user.disabledServices?.includes(key)) {
     return res.status(403).json({
       success: false,
@@ -40,8 +47,8 @@ export const requireService = (service) => (req, res, next) => {
 };
 
 /**
- * Refuses a retailer's AEPS request to a provider they are not onboarded with;
- * a retailer on 'both' passes either way.
+ * Refuses a retailer's request to a provider they are not on (distributors and
+ * admins pass: they have no provider).
  */
 export const requireAepsProvider = (provider) => (req, res, next) => {
   if (req.user?.role !== 'retailer' || usesAepsProvider(req.user, provider)) return next();

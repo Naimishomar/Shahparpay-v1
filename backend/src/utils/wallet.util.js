@@ -3,7 +3,6 @@ import axios from 'axios';
 import MainWallet from '../models/mainWallet.model.js';
 import AepsWallet from '../models/aepsWallet.model.js';
 import QrWallet from '../models/qrWallet.model.js';
-import { PaysprintAepsWallet, PaysprintMainWallet } from '../models/paysprintWallet.model.js';
 import AdminWallet from '../models/adminWallet.model.js';
 import Admin from '../models/users/admin.model.js';
 import Retailer from '../models/users/retailer.model.js';
@@ -350,21 +349,17 @@ export const WALLET_NAMES = {
   MAIN: 'Utility Wallet',
   AEPS: 'Trade Wallet',
   QR: 'QR Wallet',
-  PS_AEPS: 'PaySprint AEPS Wallet',
-  PS_MAIN: 'PaySprint Main Wallet',
 };
 
 /**
- * walletType -> model. MAIN/AEPS are Icchhamati's Utility/Trade; PS_AEPS and
- * PS_MAIN are PaySprint's own pair. Unknown types are refused rather than defaulted, so a typo
+ * walletType -> model. A retailer works on one provider, so these two wallets
+ * (Utility / Trade on Icchhamati, Main / AEPS on PaySprint) hold only its money. Unknown types are refused rather than defaulted, so a typo
  * can never move money into the wrong provider's wallet.
  */
 export const WALLET_MODELS = {
   MAIN: MainWallet,
   AEPS: AepsWallet,
   QR: QrWallet,
-  PS_AEPS: PaysprintAepsWallet,
-  PS_MAIN: PaysprintMainWallet,
 };
 export const walletModelOf = (walletType) => {
   const model = WALLET_MODELS[walletType];
@@ -721,8 +716,6 @@ export const applyAepsWithdrawalSuccess = async ({
   amount,
   providerRef,
   message,
-  // Icchhamati withdrawals land in the Trade wallet; PaySprint's pass
-  // PaysprintAepsWallet so the two providers' money never mixes.
   retailerWallet = AepsWallet,
 }) => {
   const session = await mongoose.startSession();

@@ -69,8 +69,8 @@ export interface WalletBalances {
   aepsBalance: number;
   mainBalance: number;
   adminBalance: number;
-  /** PaySprint's AEPS / Main wallets; null unless the retailer is on PaySprint. */
-  paysprint?: { aepsBalance: number; mainBalance: number } | null;
+  /** The retailer's provider; their wallets go by Trade / Utility or AEPS / Main. */
+  provider?: 'paysprint' | 'icchhamati' | null;
 }
 
 export interface DashboardStats {

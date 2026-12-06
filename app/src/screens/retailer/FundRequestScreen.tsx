@@ -23,6 +23,7 @@ import { useAsync, useAction } from '@/hooks/useAsync';
 import type { PickedFile } from '@/services/imagePicker';
 import api from '@/services/api';
 import { useAuth } from '@/context/AuthContext';
+import { isRouteEnabled } from '@/constants/services';
 import { CollectScreen } from './CollectScreen';
 
 // Values are the backend enum verbatim (fundRequest.model.js), same as web.
@@ -35,7 +36,8 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export const FundRequestScreen: React.FC = () => {
   const { user } = useAuth();
-  const canCollect = !user?.disabledServices?.includes('collect');
+  // Collect links are Icchhamati's: a PaySprint retailer gets bank fund requests only.
+  const canCollect = isRouteEnabled(user, 'Collect') && !user?.disabledServices?.includes('collect');
   const [tab, setTab] = useState('bank');
   const [mode, setMode] = useState<string>('');
   const [amount, setAmount] = useState('');

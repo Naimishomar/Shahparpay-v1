@@ -1,7 +1,6 @@
 import MainWallet from '../models/mainWallet.model.js';
 import AepsWallet from '../models/aepsWallet.model.js';
 import Transaction from '../models/transaction.model.js';
-import { PaysprintAepsWallet, PaysprintMainWallet } from '../models/paysprintWallet.model.js';
 import { usesAepsProvider } from '../utils/services.js';
 import { ENQUIRY_TYPES } from '../utils/aepsEnquiry.js';
 
@@ -50,15 +49,12 @@ const WALLET_LABELS = {
   QRTO_MAIN: 'QR→Utility',
 };
 
-// Rows tagged provider 'paysprint' move only PaySprint's wallets: its charges
-// (walletType PS_MAIN) the Main one, AEPSTOMAIN both, everything else AEPS.
-export const isPaysprintTxn = (tx) => tx.metadata?.provider === 'paysprint';
+// A PaySprint retailer's two wallets are the same ones, called AEPS / Main.
+const PAYSPRINT_NAMES = { Trade: 'AEPS', Utility: 'Main' };
+export const walletLabelFor = (label, paysprint) =>
+  paysprint ? label.replace(/Trade|Utility/g, (w) => PAYSPRINT_NAMES[w]) : label;
 
 export const getWalletLabel = (tx) => {
-  if (isPaysprintTxn(tx)) {
-    if (tx.type === 'AEPSTOMAIN') return 'PaySprint AEPS→Main';
-    return tx.metadata?.walletType === 'PS_MAIN' ? 'PaySprint Main' : 'PaySprint AEPS';
-  }
   if (tx.type === 'QRTO_MAIN' && tx.metadata?.walletType === 'AEPS') return 'QR→Trade';
   if (tx.metadata?.walletType === 'AEPS' && !WALLET_LABELS[tx.type]) return 'Trade';
   return WALLET_LABELS[tx.type] || 'Utility';
@@ -203,19 +199,11 @@ const getCommissionSplit = (tx) => {
  */
 export const getWalletDeltas = (tx) => {
   const delta = typeDeltas(tx);
-  // PaySprint rows, in PaySprint's own pair: main = PaySprint Main, aeps =
-  // PaySprint AEPS. A deposit debits "main" by type, but PaySprint deposits are
-  // paid from PaySprint AEPS; only its charges (PS_MAIN) touch PaySprint Main.
-  if (isPaysprintTxn(tx)) {
-    if (tx.type === 'AEPSTOMAIN') {
-      // Held or failed, the AEPS side was debited but Main never credited;
-      // its refund puts the AEPS side back.
-      const amount = round2(Math.abs(toNumber(tx.amount)));
-      if (isRefundTxnId(tx.transactionId)) return { main: 0, aeps: amount };
-      return tx.status === 'SUCCESS' ? delta : { main: 0, aeps: -amount };
-    }
-    const total = round2(delta.main + delta.aeps);
-    return tx.metadata?.walletType === 'PS_MAIN' ? { main: total, aeps: 0 } : { main: 0, aeps: total };
+  // A PaySprint AEPS -> Main transfer held or failed: the AEPS side was
+  // debited but Main never credited; its refund puts the AEPS side back.
+  if (tx.type === 'AEPSTOMAIN' && tx.metadata?.provider === 'paysprint' && tx.status !== 'SUCCESS') {
+    const amount = round2(Math.abs(toNumber(tx.amount)));
+    return isRefundTxnId(tx.transactionId) ? { main: 0, aeps: amount } : { main: 0, aeps: -amount };
   }
   // Since the Icchhamati wallet sync, DMT, direct payout, add money and fund
   // requests book to the Trade (AEPS) wallet. Their rows say
@@ -295,13 +283,8 @@ const typeDeltas = (tx) => {
  * resolveTransaction made without a row of their own. `since` keeps only rows
  * from then on; anchored backward to the live balance, that is enough.
  */
-export const ledgerSourceFor = async (userId, since, provider) => {
-  // One provider's wallets at a time: by default Icchhamati's Utility / Trade,
-  // which PaySprint rows never touch; with 'paysprint', only PaySprint's.
-  const after = {
-    ...(since ? { createdAt: { $gte: since } } : {}),
-    'metadata.provider': provider === 'paysprint' ? 'paysprint' : { $ne: 'paysprint' },
-  };
+export const ledgerSourceFor = async (userId, since) => {
+  const after = since ? { createdAt: { $gte: since } } : {};
   const query = {
     userId,
     ...after,
@@ -400,17 +383,16 @@ export const getWalletLedger = async (req, res) => {
     const { startDate, endDate, limit, wallet, page, search, type: direction } = req.query;
 
     const walletFilter = String(wallet || 'all').toUpperCase();
-    // ?provider=paysprint: the same statement over PaySprint's pair (main =
-    // PaySprint Main, aeps = PaySprint AEPS in the rows).
-    const paysprint = req.query.provider === 'paysprint' && usesAepsProvider(req.user, 'paysprint');
+    // A PaySprint retailer's wallets go by AEPS / Main.
+    const paysprint = usesAepsProvider(req.user, 'paysprint');
 
-    const mainWallet = await (paysprint ? PaysprintMainWallet : MainWallet).findOne({ userId });
-    const aepsWallet = await (paysprint ? PaysprintAepsWallet : AepsWallet).findOne({ userId });
+    const mainWallet = await MainWallet.findOne({ userId });
+    const aepsWallet = await AepsWallet.findOne({ userId });
     const currentMain = round2(mainWallet?.balance || 0);
     const currentAeps = round2(aepsWallet?.balance || 0);
     const currentCombined = round2(currentMain + currentAeps);
 
-    const ledgerSource = await ledgerSourceFor(userId, undefined, paysprint ? 'paysprint' : undefined);
+    const ledgerSource = await ledgerSourceFor(userId);
 
     // Per-wallet deltas. The running balance is anchored BACKWARD to the
     // actual wallet documents, so the final CLOSING always equals the live
@@ -471,7 +453,7 @@ export const getWalletLedger = async (req, res) => {
         SNO: String(tx.transactionId || tx._id || ''),
         UTR: String(tx.transactionId || tx._id || ''),
         USERNAME: req.user.retailerId || req.user.distributorId || '',
-        WALLET: getWalletLabel(tx),
+        WALLET: walletLabelFor(getWalletLabel(tx), paysprint),
         OPENING: openingMain,
         AMOUNT: round2(toNumber(tx.amount)),
         COMMISSION: hasCommission ? gross : 0,
@@ -512,7 +494,7 @@ export const getWalletLedger = async (req, res) => {
       // show the MAIN balance; AEPS rows show the AEPS balance. This makes
       // it obvious that e.g. the ₹1 daily 2FA charge comes OUT of Main.
       filtered = filtered.map((r) => {
-        const isAepsRow = /Trade|PaySprint AEPS$/.test(r.WALLET);
+        const isAepsRow = /Trade|AEPS/.test(r.WALLET);
         return {
           ...r,
           OPENING: isAepsRow ? r.AEPS_OPENING : r.MAIN_OPENING,

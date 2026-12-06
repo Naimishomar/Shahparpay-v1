@@ -1,9 +1,10 @@
 import jwt from 'jsonwebtoken';
 import Retailer from '../models/users/retailer.model.js';
 import Transaction from '../models/transaction.model.js';
-import { PaysprintMainWallet } from '../models/paysprintWallet.model.js';
+import MainWallet from '../models/mainWallet.model.js';
 import { generatePaySprintToken } from '../utils/paysprint.util.js';
 import { paysprintCallback as leadPaysprintCallback } from './lead.controller.js';
+import { settleMatmWithdrawal } from './paysprintMatm.controller.js';
 import { hasCallbackKey } from '../utils/callbackKey.js';
 
 // PaySprint calls these endpoints server-to-server, so they cannot sit behind
@@ -68,7 +69,7 @@ export const onboardTransactionCallback = async (req, res) => {
         type: 'MERCHANT_ONBOARDING_CHARGE',
         amount: charge,
         status: 'PROCESSING',
-        metadata: { requestId, partnerId: param.partner_id, merchantId, provider: 'paysprint', walletType: 'PS_MAIN' },
+        metadata: { requestId, partnerId: param.partner_id, merchantId, provider: 'paysprint', walletType: 'MAIN' },
       });
     } catch (error) {
       // Duplicate transactionId means PaySprint is retrying a callback we
@@ -80,8 +81,8 @@ export const onboardTransactionCallback = async (req, res) => {
     // Debited straight against the wallet rather than through
     // updateWalletAtomically, which would log a second transaction row and
     // double-count the charge in every report that sums by type.
-    // PaySprint's charge, from the PaySprint Main wallet: never Utility.
-    const debited = await PaysprintMainWallet.findOneAndUpdate(
+    // PaySprint's onboarding charge, from the retailer's Main wallet.
+    const debited = await MainWallet.findOneAndUpdate(
       { userId: retailer._id, balance: { $gte: charge } },
       { $inc: { balance: -charge } },
       { returnDocument: 'after' }
@@ -89,7 +90,7 @@ export const onboardTransactionCallback = async (req, res) => {
 
     if (!debited) {
       ledger.status = 'FAILED';
-      ledger.metadata = { ...ledger.metadata, error: 'Insufficient PaySprint Main wallet balance' };
+      ledger.metadata = { ...ledger.metadata, error: 'Insufficient Main wallet balance' };
       await ledger.save();
       console.error(`[Onboard Callback] ₹${charge} charge failed for ${merchantId}: no balance`);
       return ack(res, 400, 'Insufficient balance for the onboarding charge');
@@ -166,6 +167,43 @@ export const onboardStatusCallback = async (req, res) => {
 };
 
 /**
+ * PaySprint Micro ATM callback. Settles from the signed param only (a param_enc
+ * that fails verification is refused, never read as plaintext), and only a
+ * transaction a PaySprint retailer started in processMatm.
+ */
+export const matmCallback = async (req, res) => {
+  try {
+    const body = req.body || {};
+    const param = authoritativeParam(body);
+    if (!param) return ack(res, 400, 'Invalid MATM callback signature');
+    const event = String(body.event || '').toUpperCase();
+    const ref = param.ackno || param.txnrefrenceNo;
+    const txnStatus = Number(param.txnstatus); // 1 = success, 3 = failed
+    if (!ref) return ack(res, 400, 'Invalid MATM callback parameters');
+
+    const transaction = await Transaction.findOne({
+      $or: [{ transactionId: String(ref) }, { 'metadata.ackNo': String(ref) }],
+      type: 'MATM',
+      'metadata.provider': 'paysprint',
+    });
+
+    if (transaction && event === 'MATM') {
+      await settleMatmWithdrawal(transaction, param);
+    } else if (transaction && (txnStatus === 1 || txnStatus === 3)) {
+      // Balance enquiry: no money moves, just record the outcome.
+      await Transaction.updateOne(
+        { _id: transaction._id, status: { $nin: ['SUCCESS', 'FAILED'] } },
+        { $set: { status: txnStatus === 1 ? 'SUCCESS' : 'FAILED' } }
+      );
+    }
+    return ack(res, 200, 'MATM callback processed');
+  } catch (error) {
+    console.error('[MATM Callback] Error:', error.message);
+    return ack(res, 500, 'Internal server error');
+  }
+};
+
+/**
  * PaySprint's partner panel accepts exactly one callback URL for the whole
  * account, so every event lands on this single endpoint. The handlers already
  * discriminate on `event`; all this does is pick which one gets the request.
@@ -176,9 +214,11 @@ export const onboardStatusCallback = async (req, res) => {
 export const CALLBACK_HANDLERS = {
   MERCHANT_ONBOARDING: onboardTransactionCallback,
   MERCHANT_STATUS_ONBOARD: onboardStatusCallback,
+  MATM: matmCallback,
+  MATMBE: matmCallback,
 };
 
-/** AEPS onboarding events here; everything else (Lead Generation) goes to the lead handler, which checks the key itself. */
+/** AEPS onboarding and Micro ATM events here; everything else (Lead Generation) goes to the lead handler, which checks the key itself. */
 export const paysprintCallback = async (req, res) => {
   const handler = CALLBACK_HANDLERS[req.body?.event];
   if (!handler) return leadPaysprintCallback(req, res);

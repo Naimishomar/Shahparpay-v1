@@ -9,10 +9,10 @@ import { pickImage } from '@/services/imagePicker';
 import api from '@/services/api';
 
 /**
- * The retailer's PaySprint AEPS / Main wallets, mirroring
- * frontend/src/pages/PaysprintWallet.tsx: move PaySprint AEPS -> PaySprint Main
- * (what pays PaySprint's charges) and settle PaySprint AEPS to the bank over
- * PaySprint payout. Never touches the Utility / Trade wallets.
+ * A PaySprint retailer's AEPS / Main wallets, mirroring
+ * frontend/src/pages/PaysprintWallet.tsx: move AEPS -> Main through PaySprint
+ * (Main pays PAN, TaxSuite and PaySprint's charges) and settle AEPS to the bank
+ * over PaySprint payout.
  */
 
 type Note = { tone: 'error' | 'success' | 'warning' | 'info'; message: string } | null;
@@ -21,7 +21,7 @@ const toneOf = (res: any): Note =>
   res?.success ? { tone: 'success', message: res.message } : { tone: res?.pending ? 'warning' : 'error', message: res?.message || 'Something went wrong.' };
 
 export const PaysprintWalletScreen: React.FC = () => {
-  const balance = useAsync<any>(async () => (await api.psWalletBalance())?.data ?? null, []);
+  const balance = useAsync<any>(async () => (await api.getWalletBalance())?.data ?? null, []);
   const banks = useAsync<any[]>(async () => (await api.psBanks())?.data ?? [], []);
   const config = useAsync<any>(async () => (await api.psSettleConfig())?.data ?? null, []);
   const [kind, setKind] = useState<'settlement' | 'transfer'>('settlement');
@@ -64,22 +64,22 @@ export const PaysprintWalletScreen: React.FC = () => {
       error={balance.error}
       onRetry={balance.reload}
     >
-      <Text style={styles.hint}>Only for PaySprint. Your Utility and Trade wallets are separate and are never used here.</Text>
+      <Text style={styles.hint}>Settle your AEPS Wallet to your bank through PaySprint, or move money to your Main Wallet.</Text>
       <View style={styles.tiles}>
         <View style={styles.tile}>
-          <Text style={styles.tileLabel}>PaySprint AEPS</Text>
+          <Text style={styles.tileLabel}>AEPS Wallet</Text>
           <Text style={styles.tileValue}>{money(balance.data?.aepsBalance)}</Text>
         </View>
         <View style={styles.tile}>
-          <Text style={styles.tileLabel}>PaySprint Main</Text>
+          <Text style={styles.tileLabel}>Main Wallet</Text>
           <Text style={styles.tileValue}>{money(balance.data?.mainBalance)}</Text>
         </View>
       </View>
 
       {!!note && <Banner tone={note.tone} message={note.message} />}
 
-      <SectionTitle>PaySprint AEPS → Main</SectionTitle>
-      <Text style={styles.hint}>The only way to fill PaySprint Main, which pays PaySprint's charges.</Text>
+      <SectionTitle>AEPS Wallet → Main Wallet</SectionTitle>
+      <Text style={styles.hint}>Main pays PAN, TaxSuite and PaySprint charges. A fund request also fills it.</Text>
       <Input label="Amount" keyboardType="decimal-pad" value={transfer.amount} onChangeText={(v) => setTransfer({ ...transfer, amount: v })} />
       <Input label="Wallet PIN" keyboardType="number-pad" secureTextEntry maxLength={4} value={transfer.pin} onChangeText={(v) => setTransfer({ ...transfer, pin: v.replace(/\D/g, '') })} />
       <Button
@@ -111,7 +111,7 @@ export const PaysprintWalletScreen: React.FC = () => {
         />
       )}
       <Input label="Amount" keyboardType="decimal-pad" value={settle.amount} onChangeText={(v) => setSettle({ ...settle, amount: v })}
-        helperText={Number(settle.amount) > 0 ? `${money(Number(settle.amount) + fee)} will leave your PaySprint AEPS wallet.` : undefined} />
+        helperText={Number(settle.amount) > 0 ? `${money(Number(settle.amount) + fee)} will leave your AEPS Wallet.` : undefined} />
       <Segmented scroll={false} options={[{ key: 'IMPS', label: 'IMPS' }, { key: 'NEFT', label: 'NEFT' }]} value={settle.mode} onChange={(mode) => setSettle({ ...settle, mode })} />
       <Input label="Wallet PIN" keyboardType="number-pad" secureTextEntry maxLength={4} value={settle.pin} onChangeText={(v) => setSettle({ ...settle, pin: v.replace(/\D/g, '') })} />
       <Button

@@ -12,7 +12,7 @@ import logo from "../assets/logo.png"
 import { useAuth } from "../context/AuthContext"
 import { isServiceEnabled, usesAepsProvider, type ServiceKey } from "../lib/services"
 
-// icchhamati: runs on the Icchhamati outlet, so hidden from a PaySprint-only retailer.
+// icchhamati: an Icchhamati-only page or report, hidden from a PaySprint retailer.
 // paysprint: only for a retailer on PaySprint.
 type NavItem = { name: string; url: string; icon: LucideIcon; service?: ServiceKey; icchhamati?: boolean; paysprint?: boolean };
 type NavGroup = { label?: string; items: NavItem[]; collapsible?: boolean };
@@ -25,10 +25,10 @@ const retailerGroups: NavGroup[] = [
     items: [
       { name: "AEPS", url: "/aeps", service: "aeps", icon: Fingerprint },
       { name: "UPI Cash Withdrawal", url: "/upi-cash-withdrawal", service: "aeps", icon: QrCode, icchhamati: true },
-      { name: "PaySprint Wallet", url: "/aeps/paysprint-wallet", service: "aeps", icon: Wallet, paysprint: true },
+      { name: "AEPS Wallet Settlement", url: "/aeps/paysprint-wallet", icon: Wallet, paysprint: true },
       { name: "Micro ATM", url: "/matm", service: "matm", icon: CreditCard },
       { name: "DMT", url: "/dmt", service: "dmt", icon: Send },
-      { name: "Trade Wallet Settlement", url: "/aeps-settlement", icon: Landmark },
+      { name: "Trade Wallet Settlement", url: "/aeps-settlement", icon: Landmark, icchhamati: true },
     ],
   },
   {
@@ -56,15 +56,15 @@ const retailerGroups: NavGroup[] = [
       { name: "All Transactions", url: "/reports/ledger", icon: BarChart3 },
       { name: "AEPS Reports", url: "/reports/aeps", icon: Fingerprint },
       { name: "AEPS Cash Deposit Reports", url: "/reports/aeps-cash-deposit", icon: Landmark },
-      { name: "DMT Reports", url: "/reports/dmt", icon: Send },
-      { name: "Payout Reports", url: "/reports/payout", icon: Landmark },
-      { name: "UPI Cash Withdrawal Reports", url: "/reports/upi-cash-withdrawal", icon: Wallet },
+      { name: "DMT Reports", url: "/reports/dmt", icon: Send, icchhamati: true },
+      { name: "Payout Reports", url: "/reports/payout", icon: Landmark, icchhamati: true },
+      { name: "UPI Cash Withdrawal Reports", url: "/reports/upi-cash-withdrawal", icon: Wallet, icchhamati: true },
       { name: "PAN Reports", url: "/reports/pan", icon: IdCard },
       { name: "ITR Reports", url: "/reports/itr", icon: FileText },
       { name: "Lead Generation Reports", url: "/reports/lead-generation", icon: UserPlus },
-      { name: "Recharge Reports", url: "/reports/recharge", icon: Smartphone },
-      { name: "BBPS Reports", url: "/reports/bbps", icon: Receipt },
-      { name: "Collect Payment Reports", url: "/reports/collect", icon: Wallet },
+      { name: "Recharge Reports", url: "/reports/recharge", icon: Smartphone, icchhamati: true },
+      { name: "BBPS Reports", url: "/reports/bbps", icon: Receipt, icchhamati: true },
+      { name: "Collect Payment Reports", url: "/reports/collect", icon: Wallet, icchhamati: true },
     ],
   },
 ]

@@ -44,11 +44,23 @@ assert.strictEqual(parseDisabledServices(undefined), null);
   const forged = call(me, { merchantcode: 'RT999999' });
   assert.ok(forged.passed);
   assert.strictEqual(forged.body.merchantcode, 'RT111111', "another retailer's merchant code is replaced by the caller's");
-  assert.ok(call({ ...me, aepsProvider: 'both' }).passed, "'both' reaches PaySprint");
+  assert.strictEqual(call({ ...me, aepsProvider: 'both' }).status, 403, "retired 'both' reads as Icchhamati");
   assert.strictEqual(call({ ...me, aepsProvider: 'icchhamati' }).status, 403, 'Icchhamati-only retailer refused');
   assert.strictEqual(call({ ...me, aepsProvider: undefined }).status, 403, 'no provider stored means Icchhamati');
   assert.strictEqual(call({ role: 'distributor', distributorId: 'DT1', aepsProvider: 'paysprint' }).status, 403, 'distributors have no PaySprint AEPS');
   assert.strictEqual(call({ role: 'admin' }).status, 403, 'admins have no PaySprint AEPS');
+}
+
+// A PaySprint retailer gets only PaySprint's services; an Icchhamati one keeps all.
+{
+  const ps = (key) => {
+    let status = null, passed = false;
+    const res = { status(c) { status = c; return this; }, json() { return this; } };
+    requireService(key)({ method: 'POST', user: { role: 'retailer', aepsProvider: 'paysprint' } }, res, () => { passed = true; });
+    return { status, passed };
+  };
+  for (const key of ['dmt', 'recharge', 'bbps', 'collect', 'payout']) assert.strictEqual(ps(key).status, 403, `${key} refused on PaySprint`);
+  for (const key of ['aeps', 'matm', 'pan', 'itr', 'lead']) assert.ok(ps(key).passed, `${key} allowed on PaySprint`);
 }
 
 console.log('requireService: switched-off services refused OK');

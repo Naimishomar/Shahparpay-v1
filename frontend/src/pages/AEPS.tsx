@@ -34,7 +34,7 @@ const AEPS_TABS = [
     { key: 'balance_enquiry', label: 'Balance Enquiry', icon: Wallet, hint: "Check the balance in the customer's Aadhaar-linked bank account." },
     { key: 'mini_statement', label: 'Mini Statement', icon: FileText, hint: "Show the customer's last few transactions from their bank." },
     { key: 'cash_withdrawal', label: 'Cash Withdrawal', icon: IndianRupee, hint: "Withdraw cash from the customer's bank account using Aadhaar." },
-    { key: 'cash_deposit', label: 'Cash Deposit', icon: CreditCard, hint: "Deposit cash into the customer's Aadhaar-linked bank account. Paid from your PaySprint AEPS Wallet." },
+    { key: 'cash_deposit', label: 'Cash Deposit', icon: CreditCard, hint: "Deposit cash into the customer's Aadhaar-linked bank account. Paid from your AEPS Wallet." },
     // { key: 'aadhaar_pay', label: 'Aadhaar Pay', icon: CreditCard },
 ] as const;
 

@@ -1,46 +1,46 @@
 // Run: node src/controllers/paysprintWallet.test.mjs
-// A retailer on PaySprint has four wallets: Icchhamati's Trade / Utility and
-// PaySprint's AEPS / Main. A provider's service only ever moves its own
-// wallets, so the wallet map, the ledger split and payout verdicts are pinned here.
+// A retailer works on one provider. PaySprint retailers use the same two
+// wallets (called AEPS / Main), get only PaySprint's services, and PaySprint's
+// payout verdicts must only refund on an explicit refusal.
 import assert from 'node:assert';
-import MainWallet from '../models/mainWallet.model.js';
-import AepsWallet from '../models/aepsWallet.model.js';
-import { PaysprintAepsWallet, PaysprintMainWallet } from '../models/paysprintWallet.model.js';
 import { walletModelOf } from '../utils/wallet.util.js';
 import { classifyPayoutResponse, statusFromTxnStatus } from '../utils/paysprintPayout.js';
 import { payoutWindowOpen } from './paysprintWallet.controller.js';
-import { getWalletLabel, getNarration, getWalletDeltas } from './walletLedger.controller.js';
+import { getWalletLabel, getWalletDeltas, walletLabelFor } from './walletLedger.controller.js';
+import { aepsProviderOf, usesAepsProvider, providerOffers, parseAepsProvider } from '../utils/services.js';
 
-// Wallet types resolve to their own collections; an unknown one is refused, never defaulted.
-assert.equal(walletModelOf('MAIN'), MainWallet);
-assert.equal(walletModelOf('AEPS'), AepsWallet);
-assert.equal(walletModelOf('PS_AEPS'), PaysprintAepsWallet);
-assert.notEqual(PaysprintAepsWallet.collection.name, AepsWallet.collection.name);
-assert.throws(() => walletModelOf('PAYSPRINT'));
-assert.equal(walletModelOf('PS_MAIN'), PaysprintMainWallet);
-assert.notEqual(PaysprintMainWallet.collection.name, MainWallet.collection.name);
-assert.notEqual(PaysprintMainWallet.collection.name, PaysprintAepsWallet.collection.name);
+// One provider, never both; the retired 'both' reads as Icchhamati.
+assert.equal(parseAepsProvider('both'), null);
+assert.equal(aepsProviderOf({ aepsProvider: 'both' }), 'icchhamati');
+assert.equal(aepsProviderOf({}), 'icchhamati');
+assert.equal(usesAepsProvider({ aepsProvider: 'paysprint' }, 'icchhamati'), false);
 
-// Ledger labels follow the provider.
-const ps = { metadata: { provider: 'paysprint' } };
-assert.equal(getWalletLabel({ ...ps, type: 'AEPS_WITHDRAWAL' }), 'PaySprint AEPS');
-assert.equal(getWalletLabel({ ...ps, type: 'AEPS_DEPOSIT' }), 'PaySprint AEPS');
-assert.equal(getWalletLabel({ type: 'DAILY_AUTH_CHARGE', metadata: { provider: 'paysprint', walletType: 'PS_MAIN' } }), 'PaySprint Main');
-assert.equal(getWalletLabel({ ...ps, type: 'AEPSTOMAIN' }), 'PaySprint AEPS→Main');
+// PaySprint retailers: AEPS, Micro ATM, PAN, TaxSuite and leads only.
+const ps = { aepsProvider: 'paysprint' };
+for (const key of ['aeps', 'matm', 'pan', 'itr', 'lead']) assert.ok(providerOffers(ps, key), key);
+for (const key of ['dmt', 'payout', 'recharge', 'bbps', 'collect']) assert.ok(!providerOffers(ps, key), key);
+for (const key of ['dmt', 'recharge', 'bbps', 'collect', 'aeps']) assert.ok(providerOffers({ aepsProvider: 'icchhamati' }, key), key);
 
-// Every PaySprint movement lands on the PaySprint AEPS wallet, never Utility / Trade.
-assert.deepEqual(getWalletDeltas({ ...ps, type: 'AEPS_WITHDRAWAL', amount: 1000 }), { main: 0, aeps: 1000 });
-assert.deepEqual(getWalletDeltas({ ...ps, type: 'AEPS_DEPOSIT', amount: 500 }), { main: 0, aeps: -500 });
-assert.deepEqual(getWalletDeltas({ ...ps, type: 'AEPS_SETTLEMENT', amount: 505.9 }), { main: 0, aeps: -505.9 });
-assert.deepEqual(getWalletDeltas({ ...ps, type: 'AEPS_DEPOSIT_REFUND', transactionId: 'REF-X', amount: 500 }), { main: 0, aeps: 500 });
-// PaySprint's charges come out of PaySprint Main, never Utility; the transfer moves AEPS to Main.
-assert.deepEqual(getWalletDeltas({ type: 'DAILY_AUTH_CHARGE', amount: 1, metadata: { provider: 'paysprint', walletType: 'PS_MAIN' } }), { main: -1, aeps: 0 });
-assert.deepEqual(getWalletDeltas({ type: 'MERCHANT_ONBOARDING_CHARGE', amount: 150, metadata: { provider: 'paysprint', walletType: 'PS_MAIN' } }), { main: -150, aeps: 0 });
-assert.deepEqual(getWalletDeltas({ ...ps, type: 'AEPSTOMAIN', status: 'SUCCESS', amount: 200 }), { main: 200, aeps: -200 });
-assert.deepEqual(getWalletDeltas({ ...ps, type: 'AEPSTOMAIN', status: 'PROCESSING', amount: 200 }), { main: 0, aeps: -200 }, 'a held transfer has not reached Main');
-assert.deepEqual(getWalletDeltas({ ...ps, type: 'AEPSTOMAIN', status: 'REFUNDED', transactionId: 'REF-PSW1', amount: 200 }), { main: 0, aeps: 200 });
-assert.equal(getWalletLabel({ type: 'AEPS_WITHDRAWAL', metadata: { provider: 'icchhamati' } }), 'Trade');
-assert.match(getNarration({ ...ps, type: 'AEPS_SETTLEMENT', metadata: { provider: 'paysprint', bankAccount: '12' } }), /^PaySprint AEPS Wallet Settlement/);
+// No separate PaySprint wallets any more.
+assert.throws(() => walletModelOf('PS_AEPS'));
+assert.throws(() => walletModelOf('PS_MAIN'));
+
+// Same wallets, PaySprint names.
+assert.equal(walletLabelFor('Trade', true), 'AEPS');
+assert.equal(walletLabelFor('Trade→Utility', true), 'AEPS→Main');
+assert.equal(walletLabelFor('Trade', false), 'Trade');
+
+// PaySprint rows book like Icchhamati's: deposits and refunds on the AEPS wallet, charges on Main.
+const row = (over) => ({ metadata: { provider: 'paysprint', walletType: 'AEPS' }, ...over });
+assert.deepEqual(getWalletDeltas(row({ type: 'AEPS_WITHDRAWAL', amount: 1000 })), { main: 0, aeps: 1000 });
+assert.deepEqual(getWalletDeltas(row({ type: 'AEPS_DEPOSIT', amount: 500 })), { main: 0, aeps: -500 });
+assert.deepEqual(getWalletDeltas(row({ type: 'AEPS_DEPOSIT_REFUND', transactionId: 'REF-X', amount: 500 })), { main: 0, aeps: 500 });
+assert.deepEqual(getWalletDeltas(row({ type: 'AEPS_SETTLEMENT', amount: 505.9 })), { main: 0, aeps: -505.9 });
+assert.deepEqual(getWalletDeltas({ type: 'DAILY_AUTH_CHARGE', amount: 1, metadata: { provider: 'paysprint', walletType: 'MAIN' } }), { main: -1, aeps: 0 });
+assert.deepEqual(getWalletDeltas(row({ type: 'AEPSTOMAIN', status: 'SUCCESS', amount: 200 })), { main: 200, aeps: -200 });
+assert.deepEqual(getWalletDeltas(row({ type: 'AEPSTOMAIN', status: 'PROCESSING', amount: 200 })), { main: 0, aeps: -200 }, 'a held transfer has not reached Main');
+assert.deepEqual(getWalletDeltas(row({ type: 'AEPSTOMAIN', status: 'REFUNDED', transactionId: 'REF-PSW1', amount: 200 })), { main: 0, aeps: 200 });
+assert.equal(getWalletLabel(row({ type: 'AEPS_WITHDRAWAL' })), 'Trade');
 
 // Payout verdicts: only an explicit refusal is FAILED (and refunded).
 assert.equal(classifyPayoutResponse({ response_code: 1 }, null), 'SUCCESS');
@@ -67,5 +67,5 @@ assert.equal(payoutWindowOpen(new Date('2026-12-06T15:30:00Z')).open, false);
   assert.ok(logged.includes('1234') && logged.includes('500'));
 }
 
-console.log('paysprintWallet: PaySprint AEPS / Main kept apart from Trade / Utility OK');
+console.log('paysprintWallet: one provider, its services, two wallets OK');
 process.exit(0);

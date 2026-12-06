@@ -19,33 +19,39 @@ export type ServiceKey = (typeof SERVICES)[number]['key'];
 
 export const serviceLabel = (key: ServiceKey) => SERVICES.find((s) => s.key === key)?.label ?? key;
 
-/** Admins and distributors are never gated; a retailer is unless switched off. */
-export const isServiceEnabled = (
-    user: { role?: string; disabledServices?: string[] } | null | undefined,
-    key?: ServiceKey
-) => !key || user?.role !== 'retailer' || !user.disabledServices?.includes(key);
-
-/** AEPS choices for a retailer, set by the admin. Keys match backend/src/utils/services.js. */
+/** The provider a retailer works on, set by the admin: exactly one. Keys match backend/src/utils/services.js. */
 export const AEPS_PROVIDERS = [
     { key: 'paysprint', label: 'PaySprint' },
     { key: 'icchhamati', label: 'Icchhamati' },
-    { key: 'both', label: 'Both' },
 ] as const;
 
 export type AepsProvider = (typeof AEPS_PROVIDERS)[number]['key'];
 
-/** Retailers stored before the admin picked are on Icchhamati. */
+/** Not chosen yet, or the retired 'both': Icchhamati. */
 export const aepsProviderOf = (user: { aepsProvider?: string } | null | undefined): AepsProvider =>
-    AEPS_PROVIDERS.find((p) => p.key === user?.aepsProvider)?.key ?? 'icchhamati';
+    user?.aepsProvider === 'paysprint' ? 'paysprint' : 'icchhamati';
 
-export const aepsProviderLabel = (user: { aepsProvider?: string } | null | undefined) =>
-    ({ paysprint: 'PaySprint', icchhamati: 'Icchhamati', both: 'PaySprint + Icchhamati' })[aepsProviderOf(user)];
+/** Whether the retailer is on this provider. */
+export const usesAepsProvider = (user: { aepsProvider?: string } | null | undefined, provider: AepsProvider) =>
+    aepsProviderOf(user) === provider;
 
-/** Whether the retailer may use this provider's AEPS ('both' allows either). */
-export const usesAepsProvider = (user: { aepsProvider?: string } | null | undefined, provider: 'paysprint' | 'icchhamati') => {
-    const chosen = aepsProviderOf(user);
-    return chosen === 'both' || chosen === provider;
-};
+/** A PaySprint retailer's services; everything else is Icchhamati's. Matches PAYSPRINT_SERVICES on the backend. */
+export const PAYSPRINT_SERVICES: ServiceKey[] = ['aeps', 'matm', 'pan', 'itr', 'lead'];
+
+/** The retailer's two wallets go by their provider's names. */
+export const walletNames = (user: { role?: string; aepsProvider?: string } | null | undefined) =>
+    user?.role === 'retailer' && usesAepsProvider(user, 'paysprint')
+        ? { aeps: 'AEPS Wallet', main: 'Main Wallet' }
+        : { aeps: 'Trade Wallet', main: 'Utility Wallet' };
+
+/** Admins and distributors are never gated; a retailer only for their provider's services, unless switched off. */
+export const isServiceEnabled = (
+    user: { role?: string; disabledServices?: string[]; aepsProvider?: string } | null | undefined,
+    key?: ServiceKey
+) =>
+    !key ||
+    user?.role !== 'retailer' ||
+    ((!usesAepsProvider(user, 'paysprint') || PAYSPRINT_SERVICES.includes(key)) && !user.disabledServices?.includes(key));
 
 /** Icchhamati onboarding steps, as the backend records them, in retailer-facing words. */
 export const AEPS_STEP_LABELS: Record<string, string> = {

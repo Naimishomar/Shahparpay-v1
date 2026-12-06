@@ -517,9 +517,6 @@ class ApiService {
 
   // ------------------------------------------------- PaySprint wallets
   // Same envelope as Icchhamati AEPS: a refusal comes back as { success: false, message }.
-  async psWalletBalance() {
-    return this.envelope(this.get(API_ENDPOINTS.psWallet.balance));
-  }
 
 
   async psWalletTransfer(amount: number, pin: string) {
@@ -999,6 +996,15 @@ class ApiService {
   }
 
   // ---------------------------------------------------------------- MATM
+  /** PaySprint (Fino) SDK launch parameters, for a PaySprint retailer. */
+  async getMatmConfig() {
+    return this.post(API_ENDPOINTS.matm.config);
+  }
+
+  async checkMatmStatus(transactionId: string) {
+    return this.post(API_ENDPOINTS.matm.status, { transactionId });
+  }
+
   async processMatm(data: { mobile: string; data: Record<string, any> }) {
     return this.post(API_ENDPOINTS.matm.request, data);
   }

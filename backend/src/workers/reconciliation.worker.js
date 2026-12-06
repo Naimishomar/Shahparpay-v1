@@ -13,7 +13,7 @@ import { reconcileIcchhamatiPayout } from '../utils/icchhamatiPayout.js';
 import { reconcilePaysprintPayout } from '../utils/paysprintPayout.js';
 import { syncCollectionTransaction } from '../controllers/collect.controller.js';
 import { syncUpiCashWithdrawal } from '../utils/upiCashWithdrawal.js';
-import { PaysprintAepsWallet } from '../models/paysprintWallet.model.js';
+import AepsWallet from '../models/aepsWallet.model.js';
 
 const isPaysprintRow = (txn) => txn.metadata?.provider === 'paysprint';
 
@@ -46,7 +46,7 @@ const resolveAepsWithdrawal = async (txn) => {
       userId: txn.userId,
       amount: txn.amount,
       providerRef: paysprintRef,
-      retailerWallet: PaysprintAepsWallet,
+      retailerWallet: AepsWallet,
       message: reconciled.data?.message || 'Cash withdrawal successful',
     });
     return credited
@@ -109,7 +109,7 @@ const resolveAepsDeposit = async (txn) => {
       providerRef:
         txn.metadata?.paysprintRef || reconciledData.ackno || reconciledData.bankrrn || undefined,
       message: reconciledData.message || 'Resolved by reconciliation cron. Cash deposit status: SUCCESS',
-      retailerWallet: PaysprintAepsWallet,
+      retailerWallet: AepsWallet,
     });
     if (credited) {
       return `AEPS deposit ${txn.transactionId} resolved as SUCCESS — customer bank credited, deposit commission credited.`;
@@ -139,7 +139,7 @@ const resolveAepsDeposit = async (txn) => {
 
   if (reconciled.status === 'FAILED') {
     const refundAmount = Math.abs(Number(txn.amount));
-    await updateWalletAtomically(txn.userId, 'PS_AEPS', refundAmount, {
+    await updateWalletAtomically(txn.userId, 'AEPS', refundAmount, {
       transactionId: `REF-${txn.transactionId}`,
       userId: txn.userId,
       type: 'AEPS_DEPOSIT_REFUND',

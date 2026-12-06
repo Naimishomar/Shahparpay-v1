@@ -52,7 +52,7 @@ export const statusFromTxnStatus = (txnStatus) =>
 /**
  * Asks PaySprint where a held settlement stands and books the answer: SUCCESS
  * is recorded, FAILED refunds the PaySprint AEPS wallet (resolveTransaction
- * reads metadata.walletType = PS_AEPS), anything else stays held.
+ * reads metadata.walletType = AEPS), anything else stays held.
  * Returns { finalStatus, statusData }.
  */
 export const reconcilePaysprintPayout = async (txn) => {
@@ -72,7 +72,7 @@ export const reconcilePaysprintPayout = async (txn) => {
   const finalStatus = statusFromTxnStatus(statusData.txn_status);
 
   if (finalStatus === 'FAILED') {
-    await resolveTransaction(txn.transactionId, 'FAILED', statusData.status || 'Settlement failed and refunded', 'PS_AEPS');
+    await resolveTransaction(txn.transactionId, 'FAILED', statusData.status || 'Settlement failed and refunded', 'AEPS');
   } else if (finalStatus === 'SUCCESS') {
     await Transaction.updateOne(
       { _id: txn._id, status: { $in: ['PENDING', 'PROCESSING'] } },

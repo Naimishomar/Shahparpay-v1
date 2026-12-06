@@ -7,7 +7,7 @@ import StatusMark from "../components/StatusMark"
 import logo from "../assets/logo.png"
 import axios from "axios"
 import { useAuth } from "../context/AuthContext"
-import { usesAepsProvider } from "../lib/services"
+import { walletNames } from "../lib/services"
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, BookOpen, Download, Receipt } from "lucide-react"
 import {
     DayList, Seg, FIELD, Figures, PeriodPicker, ReportHeader, SearchBox, StatusPill, Toolbar,
@@ -57,14 +57,12 @@ const WalletLedger = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [wallet, setWallet] = useState<WalletKey>("ALL");
-    // A retailer on PaySprint also reads the ledger of PaySprint's AEPS / Main
-    // pair, one provider at a time: the two pairs never share money.
+    // A PaySprint retailer's same two wallets go by AEPS / Main.
     const { user } = useAuth();
-    const onPaysprint = usesAepsProvider(user, 'paysprint');
-    const [provider, setProvider] = useState<"icchhamati" | "paysprint">("icchhamati");
-    const ps = provider === "paysprint";
-    const AEPS_NAME = ps ? "PaySprint AEPS Wallet" : "Trade Wallet";
-    const MAIN_NAME = ps ? "PaySprint Main Wallet" : "Utility Wallet";
+    const names = walletNames(user);
+    const AEPS_NAME = names.aeps;
+    const MAIN_NAME = names.main;
+    const ps = AEPS_NAME === "AEPS Wallet";
     const [period, setPeriod] = useState<Period>("30");
     const [custom, setCustom] = useState<Range>({ start: "", end: "" });
     const [search, setSearch] = useState("");
@@ -81,7 +79,6 @@ const WalletLedger = () => {
         setLoading(true);
         const params = new URLSearchParams();
         if (wallet !== "ALL") params.set("wallet", wallet);
-        if (ps) params.set("provider", "paysprint");
         if (range.start && range.end) { params.set("startDate", range.start); params.set("endDate", range.end); }
         axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/wallet/ledger?${params}`, {
             headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
@@ -95,7 +92,7 @@ const WalletLedger = () => {
             .catch(() => { if (live) { setRows([]); setError("The ledger could not be loaded. Check your connection and try again."); } })
             .finally(() => { if (live) setLoading(false); });
         return () => { live = false; };
-    }, [wallet, range.start, range.end, period, custom.start, custom.end, ps]);
+    }, [wallet, range.start, range.end, period, custom.start, custom.end]);
 
     // A new filter starts the list from the top.
     useEffect(() => { setShown(PAGE); setOpen(null); }, [wallet, range.start, range.end, search, direction, txnType]);
@@ -125,7 +122,7 @@ const WalletLedger = () => {
         if (wallet === "ALL") {
             return [
                 { label: `${AEPS_NAME} balance`, value: money(balances.aeps), hint: "Withdrawals and settlements" },
-                { label: `${MAIN_NAME} balance`, value: money(balances.main), hint: ps ? "PaySprint charges (onboarding, daily 2FA)" : "Recharge, bills, PAN and other services" },
+                { label: `${MAIN_NAME} balance`, value: money(balances.main), hint: ps ? "PAN, TaxSuite and PaySprint charges" : "Recharge, bills, PAN and other services" },
                 { label: "Money in", value: money(moneyIn), hint: inHint, tone: "in" },
                 { label: "Money out", value: money(moneyOut), hint: "Debits from the wallet" },
             ];
@@ -169,9 +166,6 @@ const WalletLedger = () => {
 
             <Toolbar>
                 <div className="flex flex-wrap items-center gap-2">
-                    {onPaysprint && (
-                        <Seg label="Provider" value={provider} onChange={(p) => { setProvider(p); setWallet("ALL"); }} options={[["icchhamati", "Trade & Utility"], ["paysprint", "PaySprint"]] as const} />
-                    )}
                     <Seg label="Wallet" value={wallet} onChange={setWallet} options={[["ALL", "All wallets"], ["AEPS", AEPS_NAME], ["MAIN", MAIN_NAME]] as const} />
                     <Seg label="Direction" value={direction} onChange={setDirection} options={[["all", "All"], ["in", "Money in"], ["out", "Money out"]] as const} />
                 </div>

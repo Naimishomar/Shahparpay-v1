@@ -5,7 +5,7 @@ import BankAccount from '../models/bankAccount.model.js';
 import AepsWallet from '../models/aepsWallet.model.js';
 import Transaction from '../models/transaction.model.js';
 import Retailer from '../models/users/retailer.model.js';
-import { PaysprintAepsWallet, PaysprintMainWallet } from '../models/paysprintWallet.model.js';
+import MainWallet from '../models/mainWallet.model.js';
 import { checkWalletPin } from '../utils/walletPin.js';
 import { lockFundsForTransaction, resolveTransaction, formatAmount } from '../utils/wallet.util.js';
 import { generatePaySprintToken, transferAepsToMainWalletApi } from '../utils/paysprint.util.js';
@@ -18,49 +18,28 @@ import {
 } from '../utils/paysprintPayout.js';
 
 /**
- * A retailer's PaySprint wallets: balances, the PaySprint AEPS -> PaySprint
- * Main transfer, and settlement of the PaySprint AEPS wallet over PaySprint
+ * A PaySprint retailer's two wallets (the same AEPS / Main wallets every
+ * retailer has; a retailer works on one provider only): the AEPS -> Main
+ * transfer through PaySprint, and settlement of the AEPS wallet over PaySprint
  * payout. Mounted at /api/aeps/paysprint-wallet behind requirePaysprintRetailer.
- * Nothing here touches the Icchhamati Utility / Trade wallets.
+ * Balances come from /api/wallet/balance like everyone's.
  */
 
 const PS_META = { provider: 'paysprint' };
 
 const merchantCodeOf = (req) => req.user.retailerId || String(req.user.id);
 
-/** Creates both PaySprint wallets if missing; safe to call repeatedly. */
-export const ensurePaysprintWallets = async (userId) => {
-  const opts = { upsert: true, new: true, setDefaultsOnInsert: true };
-  const [aeps, main] = await Promise.all([
-    PaysprintAepsWallet.findOneAndUpdate({ userId }, { $setOnInsert: { userModel: 'Retailer' } }, opts),
-    PaysprintMainWallet.findOneAndUpdate({ userId }, { $setOnInsert: { userModel: 'Retailer' } }, opts),
-  ]);
-  return { aeps, main };
-};
-
 const retailerOnly = (req, res) => {
   if (req.user.role === 'retailer') return false;
-  res.status(403).json({ success: false, message: 'Only retailers have PaySprint wallets.' });
+  res.status(403).json({ success: false, message: 'Only retailers can settle.' });
   return true;
-};
-
-/** GET /balance */
-export const getPaysprintBalances = async (req, res) => {
-  try {
-    if (retailerOnly(req, res)) return;
-    const { aeps, main } = await ensurePaysprintWallets(req.user.id);
-    return res.status(200).json({ success: true, data: { aepsBalance: aeps.balance, mainBalance: main.balance } });
-  } catch (error) {
-    console.error('PaySprint balance error:', error);
-    return res.status(500).json({ success: false, message: 'Internal server error' });
-  }
 };
 
 // --- PaySprint AEPS -> PaySprint Main transfer -----------------------------
 
 /**
  * POST /transfer { amount, pin }
- * The only way the PaySprint Main wallet is filled. The AEPS side is held
+ * Fills the Main wallet (fund requests do too). The AEPS side is held
  * (PROCESSING) before PaySprint is asked, so the same rupee can never move
  * twice; a refusal puts it back, an unclear answer stays held for an admin
  * (PaySprint offers no status check for this transfer).
@@ -75,11 +54,10 @@ export const transferAepsToMain = async (req, res) => {
     const pinError = await checkWalletPin(await AepsWallet.findOne({ userId }), req.body.pin);
     if (pinError) return res.status(pinError.status).json({ success: false, message: pinError.message });
 
-    await ensurePaysprintWallets(userId);
     const transactionId = `PSW${Date.now()}${Math.floor(Math.random() * 1000)}`;
     let txn;
     try {
-      txn = await lockFundsForTransaction(userId, 'PS_AEPS', -amount, {
+      txn = await lockFundsForTransaction(userId, 'AEPS', -amount, {
         transactionId,
         userId,
         type: 'AEPSTOMAIN',
@@ -103,7 +81,7 @@ export const transferAepsToMain = async (req, res) => {
             { session }
           );
           if (claimed) {
-            await PaysprintMainWallet.findOneAndUpdate({ userId }, { $inc: { balance: amount } }, { upsert: true, session });
+            await MainWallet.findOneAndUpdate({ userId }, { $inc: { balance: amount } }, { upsert: true, session });
           }
         });
       } finally {
@@ -113,7 +91,7 @@ export const transferAepsToMain = async (req, res) => {
     }
 
     if (result.status === 'FAILED') {
-      await resolveTransaction(transactionId, 'FAILED', result.message, 'PS_AEPS');
+      await resolveTransaction(transactionId, 'FAILED', result.message, 'AEPS');
       return res.status(400).json({ success: false, message: result.message, transactionId });
     }
 
@@ -422,7 +400,7 @@ export const settle = async (req, res) => {
     const total = formatAmount(amount + fee.total);
     const transactionId = `PSSETTLE${Date.now()}${Math.floor(Math.random() * 1000)}`;
     try {
-      await lockFundsForTransaction(req.user.id, 'PS_AEPS', -total, {
+      await lockFundsForTransaction(req.user.id, 'AEPS', -total, {
         transactionId,
         userId: req.user.id,
         type: 'AEPS_SETTLEMENT',
@@ -469,7 +447,7 @@ export const settle = async (req, res) => {
     if (outcome === 'PENDING') {
       return res.status(202).json({ success: false, pending: true, transactionId, message: 'Payout is being confirmed with the bank. Check its status shortly.' });
     }
-    await resolveTransaction(transactionId, outcome, apiMessage || (outcome === 'SUCCESS' ? 'Settlement successful' : 'Settlement failed'), 'PS_AEPS');
+    await resolveTransaction(transactionId, outcome, apiMessage || (outcome === 'SUCCESS' ? 'Settlement successful' : 'Settlement failed'), 'AEPS');
     return res.status(outcome === 'SUCCESS' ? 200 : 400).json({
       success: outcome === 'SUCCESS',
       message: apiMessage || (outcome === 'SUCCESS' ? 'Settlement successful' : 'Settlement failed; the amount is back in your PaySprint AEPS wallet.'),
