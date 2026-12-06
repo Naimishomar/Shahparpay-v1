@@ -3,7 +3,8 @@ import { ChevronLeft, Loader2, Mail, MapPin, MessageCircle, Power, Receipt, Refr
 import { toast } from 'sonner';
 import { BUTTON, BUTTON_DANGER, BUTTON_QUIET, FIELD, TABLE, TD, TH, THEAD, TR, ago, inr, inrShort, serviceLabel, useApiGet } from '../distributor/shared';
 import { Avatar, Empty, PageHeader, Panel, Skeleton, StatStrip, StatusDot, TextLink } from '../distributor/ui';
-import { SERVICES, aepsKycDone, aepsStepLabel, type ServiceKey } from '../../lib/services';
+import { SERVICES, aepsKycDone, aepsProviderOf, aepsStepLabel, type AepsProvider, type ServiceKey } from '../../lib/services';
+import AepsProviderPicker from '../AepsProviderPicker';
 import { ActivityList, type Activity } from './ActivityLog';
 import { useAuth } from '../../context/AuthContext';
 import { ALERT_ERROR } from '../landing/ui';
@@ -13,7 +14,7 @@ import { ALERT_ERROR } from '../landing/ui';
 type Detail = {
     role: 'retailer' | 'distributor';
     user: any;
-    wallets: { main: number; aeps: number };
+    wallets: { main: number; aeps: number; paysprint?: { aeps: number } | null };
     stats: { count: number; success: number; failed: number; volume: number; earned: number; lastTxnAt: string | null };
     recentTransactions: any[];
     activity: Activity[];
@@ -168,6 +169,8 @@ const UserDetail = ({
         const label = SERVICES.find((s) => s.key === key)?.label;
         call(`svc:${key}`, `/api/admin/console/retailers/${id}/services`, 'PUT', { disabledServices: next }, `${label} switched ${next.includes(key) ? 'off' : 'on'}`);
     };
+    const setAepsProvider = (aepsProvider: AepsProvider) =>
+        call('aepsProvider', `/api/admin/console/retailers/${id}/services`, 'PUT', { aepsProvider }, 'AEPS provider updated');
 
     // Where a retailer stands in AEPS onboarding, asked of the provider when the
     // page opens; the stored step is only as fresh as the retailer's last visit.
@@ -211,6 +214,9 @@ const UserDetail = ({
     const stats = [
         { label: 'Utility wallet', value: inr.format(data.wallets.main) },
         { label: 'Trade wallet', value: inr.format(data.wallets.aeps) },
+        ...(data.wallets.paysprint ? [
+            { label: 'PaySprint AEPS', value: inr.format(data.wallets.paysprint.aeps) },
+        ] : []),
         { label: isRetailer ? 'Lifetime volume' : 'Network volume', value: inrShort(data.stats.volume), hint: `${data.stats.count.toLocaleString('en-IN')} txns`, onClick: () => onOpenTransactions(txnFilter) },
         { label: 'Commission earned', value: inr.format(data.stats.earned) },
         { label: 'Success rate', value: successRate === null ? '—' : `${successRate}%`, hint: data.stats.failed ? `${data.stats.failed} failed` : undefined },
@@ -310,6 +316,13 @@ const UserDetail = ({
                                     );
                                 })}
                             </ul>
+                            <div className="flex flex-col gap-3 border-t px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                                <div>
+                                    <p className="text-sm text-foreground">AEPS provider</p>
+                                    <p className="text-[13px] text-muted-foreground">With both, the retailer picks one on the AEPS page and onboards on each separately.</p>
+                                </div>
+                                <AepsProviderPicker value={aepsProviderOf(user)} onChange={setAepsProvider} disabled={busy !== null} />
+                            </div>
                         </Panel>
                     )}
 
@@ -524,6 +537,7 @@ const VerificationCard = ({ id, token, user, busy, onDecide, onDeleted }: { id: 
         }
     };
     const [distributorId, setDistributorId] = useState('');
+    const [aepsProvider, setAepsProvider] = useState<AepsProvider | null>(null);
     const [rejecting, setRejecting] = useState(false);
     const [note, setNote] = useState('');
 
@@ -558,7 +572,11 @@ const VerificationCard = ({ id, token, user, busy, onDecide, onDeleted }: { id: 
                     </div>
                 </div>
             ) : (
-                <div className="flex flex-col gap-3 md:flex-row md:items-end">
+                <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end">
+                    <div className="flex flex-col gap-1.5">
+                        <span className={LBL}>AEPS provider</span>
+                        <AepsProviderPicker value={aepsProvider} onChange={setAepsProvider} disabled={busy} />
+                    </div>
                     <label className="flex flex-1 flex-col gap-1.5">
                         <span className={LBL}>Place under</span>
                         <select className={FIELD} value={distributorId} onChange={(e) => setDistributorId(e.target.value)}>
@@ -566,7 +584,7 @@ const VerificationCard = ({ id, token, user, busy, onDecide, onDeleted }: { id: 
                             {(distributors || []).map((d) => <option key={d._id} value={d._id}>{d.name} ({d.distributorId})</option>)}
                         </select>
                     </label>
-                    <button onClick={() => onDecide({ status: 'approved', distributorId: distributorId || null }, 'Retailer approved')} disabled={busy || (user.signupSource === 'self' && !user.signupFeePaidAt)} title={user.signupSource === 'self' && !user.signupFeePaidAt ? 'The ₹99 onboarding charge is not paid yet' : undefined} className={BUTTON}>
+                    <button onClick={() => onDecide({ status: 'approved', distributorId: distributorId || null, aepsProvider }, 'Retailer approved')} disabled={busy || !aepsProvider || (user.signupSource === 'self' && !user.signupFeePaidAt)} title={user.signupSource === 'self' && !user.signupFeePaidAt ? 'The ₹99 onboarding charge is not paid yet' : !aepsProvider ? 'Choose the AEPS provider first' : undefined} className={BUTTON}>
                         {busy ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />} Approve
                     </button>
                     {user.verificationStatus !== 'rejected' && (

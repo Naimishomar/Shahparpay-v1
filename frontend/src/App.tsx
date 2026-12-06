@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type ComponentType } from 'react'
+import { lazy, Suspense, useEffect, type ComponentType, type ReactNode } from 'react'
 import { createBrowserRouter, createRoutesFromElements, Route, RouterProvider } from "react-router-dom"
 import Landing from "./pages/Landing"
 import ServiceGate from "./components/ServiceGate"
@@ -6,6 +6,7 @@ import ServiceGate from "./components/ServiceGate"
 import { Toaster } from 'sonner'
 import { useAuth } from './context/AuthContext'
 import { Navigate, useLocation, Outlet } from 'react-router-dom'
+import { usesAepsProvider } from './lib/services'
 
 // Route-level code splitting: only the landing page ships in the initial bundle.
 // Each page's loader is kept so they can all be fetched in the background once
@@ -22,11 +23,18 @@ const prefetchPages = () => {
   loaders.reduce((chain, load) => chain.then(() => load()).catch(() => {}), Promise.resolve() as Promise<unknown>)
 }
 const Login = page(() => import("./pages/Login"))
+
+// PaySprint-only pages; a retailer not on PaySprint goes back to /aeps.
+const PaysprintOnly = ({ children }: { children: ReactNode }) =>
+  usesAepsProvider(useAuth().user, 'paysprint') ? <>{children}</> : <Navigate to="/aeps" replace />
 const Signup = page(() => import("./pages/Signup"))
 const Layout = page(() => import("./pages/Layout"))
 const Dashboard = page(() => import("./pages/Dashboard"))
 const AepsSettlement = page(() => import("./pages/AepsSettlement"))
-const IcchhamatiAEPS = page(() => import("./pages/IcchhamatiAEPS"))
+const AepsPage = page(() => import("./pages/AepsPage"))
+const PipeStatus = page(() => import("./pages/PipeStatus"))
+const PaysprintWallet = page(() => import("./pages/PaysprintWallet"))
+const KycStatus = page(() => import("./pages/KycStatus"))
 const UpiCashWithdrawal = page(() => import("./pages/UpiCashWithdrawal"))
 const CommissionSlab = page(() => import("./pages/CommissionSlab"))
 const DMT = page(() => import("./pages/DMT"))
@@ -144,6 +152,7 @@ function App() {
       <Route path="/terms" element={<Terms />} />
       <Route path="/terms-and-conditions" element={<Terms />} />
       <Route path="/retailer-terms" element={<RetailerTerms />} />
+      <Route path="/kyc-status" element={<KycStatus />} />
       <Route path="/aeps-terms" element={<AepsTerms />} />
       <Route path="/aeps-permission" element={<AepsPermission />} />
       <Route path="/refund-policy" element={<RefundPolicy />} />
@@ -160,7 +169,9 @@ function App() {
         <Route path="/distributor" element={<DistributorPortal/>}/>
         <Route path="/distributor/:tab" element={<DistributorPortal/>}/>
  
-        <Route path="/aeps" element={<ServiceGate service="aeps"><IcchhamatiAEPS/></ServiceGate>}/>
+        <Route path="/aeps" element={<ServiceGate service="aeps"><AepsPage/></ServiceGate>}/>
+        <Route path="/aeps/pipes" element={<PaysprintOnly><PipeStatus/></PaysprintOnly>}/>
+        <Route path="/aeps/paysprint-wallet" element={<PaysprintOnly><PaysprintWallet/></PaysprintOnly>}/>
         <Route path="/commission-slab" element={<CommissionSlab/>}/>
         <Route path="/upi-cash-withdrawal" element={<ServiceGate service="aeps"><UpiCashWithdrawal/></ServiceGate>}/>
         <Route path="/aeps-settlement" element={<AepsSettlement/>}/>

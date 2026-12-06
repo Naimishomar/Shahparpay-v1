@@ -31,6 +31,7 @@ const TITLES: Record<string, string> = {
   BBPS: 'Pay bills',
   AddMoney: 'Add money',
   AepsSettlement: 'Withdraw',
+  PaysprintWallet: 'PaySprint Wallet',
   UpiCashWithdrawal: 'UPI cash withdrawal',
   CommissionSlab: 'Commission slab',
   AdminPortal: 'Overview',

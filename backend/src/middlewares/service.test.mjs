@@ -2,7 +2,7 @@
 // A switched-off service must be refused on the server, not just hidden in
 // the UI — and only for the retailer it was switched off for.
 import assert from 'node:assert';
-import { requireService, setPlatformDisabled } from './service.middleware.js';
+import { requireService, setPlatformDisabled, requirePaysprintRetailer } from './service.middleware.js';
 import { parseDisabledServices } from '../utils/services.js';
 
 const run = (mw, { method = 'POST', role = 'retailer', disabled = [], path = '/', body = {} } = {}) => {
@@ -31,5 +31,24 @@ setPlatformDisabled([]);
 assert.deepStrictEqual(parseDisabledServices('["dmt","bogus","dmt"]'), ['dmt'], 'unknown keys and duplicates dropped');
 assert.strictEqual(parseDisabledServices('not json'), null);
 assert.strictEqual(parseDisabledServices(undefined), null);
+
+// PaySprint AEPS: retailers on PaySprint only, and always as themselves.
+{
+  const call = (user, body = {}) => {
+    let status = null, passed = false;
+    const res = { status(c) { status = c; return this; }, json() { return this; } };
+    requirePaysprintRetailer({ user, body }, res, () => { passed = true; });
+    return { status, passed, body };
+  };
+  const me = { role: 'retailer', retailerId: 'RT111111', aepsProvider: 'paysprint' };
+  const forged = call(me, { merchantcode: 'RT999999' });
+  assert.ok(forged.passed);
+  assert.strictEqual(forged.body.merchantcode, 'RT111111', "another retailer's merchant code is replaced by the caller's");
+  assert.ok(call({ ...me, aepsProvider: 'both' }).passed, "'both' reaches PaySprint");
+  assert.strictEqual(call({ ...me, aepsProvider: 'icchhamati' }).status, 403, 'Icchhamati-only retailer refused');
+  assert.strictEqual(call({ ...me, aepsProvider: undefined }).status, 403, 'no provider stored means Icchhamati');
+  assert.strictEqual(call({ role: 'distributor', distributorId: 'DT1', aepsProvider: 'paysprint' }).status, 403, 'distributors have no PaySprint AEPS');
+  assert.strictEqual(call({ role: 'admin' }).status, 403, 'admins have no PaySprint AEPS');
+}
 
 console.log('requireService: switched-off services refused OK');

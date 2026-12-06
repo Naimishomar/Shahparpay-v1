@@ -338,7 +338,8 @@ const candidatesFor = async (entries) => {
   if (entries.some((e) => TIME_MATCH[e.label])) or.push({ type: { $in: TIME_MATCH_TYPES } });
   // ponytail: metadata fields are unindexed, so this scans the date window; add
   // indexes on the busiest ref fields if the window ever grows past a few days.
-  return Transaction.find({ createdAt: { $gte: from, $lte: to }, $or: or })
+  // PaySprint rows never appear on Icchhamati's statement; never match one.
+  return Transaction.find({ createdAt: { $gte: from, $lte: to }, 'metadata.provider': { $ne: 'paysprint' }, $or: or })
     .select(OUR_FIELDS)
     .populate('userId', 'name retailerId businessName')
     .lean();

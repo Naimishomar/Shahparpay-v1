@@ -1,4 +1,4 @@
-import { SERVICES } from '../utils/services.js';
+import { SERVICES, usesAepsProvider } from '../utils/services.js';
 import Setting from '../models/setting.model.js';
 
 // Services the admin has switched off for everyone (provider down, maintenance).
@@ -36,5 +36,37 @@ export const requireService = (service) => (req, res, next) => {
       message: `${SERVICES[key]} is not enabled for your account. Please contact your distributor.`,
     });
   }
+  return next();
+};
+
+/**
+ * Refuses a retailer's AEPS request to a provider they are not onboarded with;
+ * a retailer on 'both' passes either way.
+ */
+export const requireAepsProvider = (provider) => (req, res, next) => {
+  if (req.user?.role !== 'retailer' || usesAepsProvider(req.user, provider)) return next();
+  return res.status(403).json({
+    success: false,
+    code: 'AEPS_PROVIDER_MISMATCH',
+    message: 'This AEPS service is not enabled for your account. Please reload the AEPS page.',
+  });
+};
+
+/**
+ * PaySprint AEPS, money and onboarding: retailers on PaySprint only, and only
+ * for themselves. Several PaySprint handlers read `merchantcode` from the body
+ * (and PaySprint acts on whatever code it is sent), so it is overwritten with
+ * the caller's own: one retailer can never run 2FA, eKYC or a charge under
+ * another's merchant code. Distributors and admins have no PaySprint AEPS.
+ */
+export const requirePaysprintRetailer = (req, res, next) => {
+  if (req.user?.role !== 'retailer' || !req.user.retailerId || !usesAepsProvider(req.user, 'paysprint')) {
+    return res.status(403).json({
+      success: false,
+      code: 'AEPS_PROVIDER_MISMATCH',
+      message: 'PaySprint AEPS is not enabled for your account.',
+    });
+  }
+  if (req.body && typeof req.body === 'object') req.body.merchantcode = req.user.retailerId;
   return next();
 };

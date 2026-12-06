@@ -1,16 +1,19 @@
 import mongoose from 'mongoose';
+import axios from 'axios';
 import MainWallet from '../models/mainWallet.model.js';
 import AepsWallet from '../models/aepsWallet.model.js';
 import QrWallet from '../models/qrWallet.model.js';
+import { PaysprintAepsWallet } from '../models/paysprintWallet.model.js';
 import AdminWallet from '../models/adminWallet.model.js';
 import Admin from '../models/users/admin.model.js';
 import Retailer from '../models/users/retailer.model.js';
 import Transaction from '../models/transaction.model.js';
+import { generatePaySprintToken, encryptPayload } from './paysprint.util.js';
 
 /**
  * Rounds a number to 2 decimal places to prevent float precision issues.
  */
-const formatAmount = (amount) => {
+export const formatAmount = (amount) => {
   return Math.round(Number(amount) * 100) / 100;
 };
 
@@ -343,7 +346,29 @@ export const retailerNetCommission = (txn) => {
  * Safe from double-spend since it checks balance atomically.
  */
 /** The names Icchhamati gives these wallets, shown wherever a person reads them. */
-export const WALLET_NAMES = { MAIN: 'Utility Wallet', AEPS: 'Trade Wallet', QR: 'QR Wallet' };
+export const WALLET_NAMES = {
+  MAIN: 'Utility Wallet',
+  AEPS: 'Trade Wallet',
+  QR: 'QR Wallet',
+  PS_AEPS: 'PaySprint AEPS Wallet',
+};
+
+/**
+ * walletType -> model. MAIN/AEPS are Utility/Trade; PS_AEPS is PaySprint's
+ * own AEPS wallet. Unknown types are refused rather than defaulted, so a typo
+ * can never move money into the wrong provider's wallet.
+ */
+export const WALLET_MODELS = {
+  MAIN: MainWallet,
+  AEPS: AepsWallet,
+  QR: QrWallet,
+  PS_AEPS: PaysprintAepsWallet,
+};
+export const walletModelOf = (walletType) => {
+  const model = WALLET_MODELS[walletType];
+  if (!model) throw new Error(`Unknown wallet: ${walletType}`);
+  return model;
+};
 
 export const lockFundsForTransaction = async (userId, walletType, amount, transactionDetails) => {
   const formattedAmount = formatAmount(amount); // Typically a negative number (e.g. -103)
@@ -354,7 +379,7 @@ export const lockFundsForTransaction = async (userId, walletType, amount, transa
     condition.balance = { $gte: Math.abs(formattedAmount) };
   }
 
-  const WalletModel = walletType === 'MAIN' ? MainWallet : AepsWallet;
+  const WalletModel = walletModelOf(walletType);
 
   try {
     // 1. Atomically deduct the balance
@@ -497,7 +522,7 @@ export const resolveTransaction = async (
       if (!claimed) return Transaction.findOne({ transactionId });
 
       const refundAmount = Math.abs(claimed.amount); // Always positive
-      const WalletModel = resolvedWalletType === 'MAIN' ? MainWallet : AepsWallet;
+      const WalletModel = walletModelOf(resolvedWalletType);
       await WalletModel.findOneAndUpdate({ userId: claimed.userId }, { $inc: { balance: refundAmount } });
       return claimed;
     }
@@ -518,7 +543,7 @@ export const updateWalletAtomically = async (userId, walletType, amount, transac
     condition.balance = { $gte: Math.abs(formattedAmount) };
   }
 
-  const WalletModel = walletType === 'MAIN' ? MainWallet : AepsWallet;
+  const WalletModel = walletModelOf(walletType);
 
   try {
     const updatedWallet = await WalletModel.findOneAndUpdate(
@@ -558,9 +583,8 @@ export const transferBetweenWallets = async (
 ) => {
   const formattedAmount = formatAmount(Math.abs(amount));
 
-  const walletModels = { MAIN: MainWallet, AEPS: AepsWallet, QR: QrWallet };
-  const FromWalletModel = walletModels[fromWalletType];
-  const ToWalletModel = walletModels[toWalletType];
+  const FromWalletModel = WALLET_MODELS[fromWalletType];
+  const ToWalletModel = WALLET_MODELS[toWalletType];
   if (!FromWalletModel || !ToWalletModel) {
     throw new Error(`Unsupported wallet transfer: ${fromWalletType} -> ${toWalletType}`);
   }
@@ -600,6 +624,88 @@ export const transferBetweenWallets = async (
 };
 
 /**
+ * Queries the PaySprint AEPS transaction-status endpoint and maps the response
+ * to a normalized status: 'SUCCESS' | 'FAILED' | 'PROCESSING'.
+ *
+ * PaySprint txnstatus codes (per docs):
+ *   1 = SUCCESS, 2 = IN PROCESS, 3 = FAILED (all with status=true)
+ * response_code 0 = failed, 2 = in process. Any other code (auth/validation
+ * errors) or an API error is ambiguous -> 'PROCESSING' so it is re-queried
+ * later rather than finalized on an inconclusive answer.
+ */
+export const queryAepsTransactionStatus = async (reference) => {
+  const baseUrl = process.env.PAYSPRINT_BASE_URL || 'https://api.paysprint.in/api/v1';
+  const token = generatePaySprintToken();
+  const encryptedData = encryptPayload(JSON.stringify({ reference }));
+
+  const headers = {
+    Token: token,
+    Authorisedkey: process.env.PAYSPRINT_AUTHORISED_KEY,
+    'Content-Type': 'application/json',
+  };
+
+  const response = await axios.post(
+    `${baseUrl}/service/aeps/aepsquery/query`,
+    { body: encryptedData },
+    { headers, validateStatus: () => true }
+  );
+
+  const data = response.data || {};
+  const txnstatus = String(data?.txnstatus ?? data?.data?.txnstatus ?? '').trim();
+  const responseCode = String(data?.response_code ?? data?.data?.response_code ?? '').trim();
+  const status = data?.status;
+
+  if (txnstatus === '1' || responseCode === '1') return { status: 'SUCCESS', data };
+  if (txnstatus === '3' || responseCode === '0') return { status: 'FAILED', data };
+  if (txnstatus === '2' || responseCode === '2') return { status: 'PROCESSING', data };
+
+  // Fallbacks when txnstatus is absent
+  if (status === true) return { status: 'SUCCESS', data };
+  if (status === false) return { status: 'FAILED', data };
+
+  // Inconclusive (auth/validation errors, txn not found) — keep reconciling.
+  return { status: 'PROCESSING', data };
+};
+
+/**
+ * Queries the PaySprint NSDL Cash Deposit status endpoint and maps the response
+ * to a normalized status: 'SUCCESS' | 'FAILED' | 'PROCESSING'.
+ *
+ * Per the PaySprint NSDL Cash Deposit Status Query docs this uses a DIFFERENT
+ * endpoint and status mapping than the generic AEPS query:
+ *   SUCCESS -> txnstatus 1 (and status true)
+ *   FAILED  -> txnstatus 2 (and status true)
+ */
+export const queryAepsDepositStatus = async (reference) => {
+  const baseUrl = process.env.PAYSPRINT_BASE_URL || 'https://api.paysprint.in/api/v1';
+  const token = generatePaySprintToken();
+  const encryptedData = encryptPayload(JSON.stringify({ reference }));
+
+  const headers = {
+    Token: token,
+    Authorisedkey: process.env.PAYSPRINT_AUTHORISED_KEY,
+    'Content-Type': 'application/json',
+  };
+
+  const response = await axios.post(
+    `${baseUrl}/service/cashdeposit/V3/Cashdeposit/query`,
+    { body: encryptedData },
+    { headers, validateStatus: () => true }
+  );
+
+  const data = response.data || {};
+  const txnstatus = String(data?.txnstatus ?? data?.data?.txnstatus ?? '').trim();
+
+  if (txnstatus === '1') return { status: 'SUCCESS', data };
+  if (txnstatus === '2') return { status: 'FAILED', data };
+
+  if (data?.status === true && data?.response_code === 1) return { status: 'SUCCESS', data };
+  if (data?.status === false && data?.response_code === 0) return { status: 'FAILED', data };
+
+  return { status: 'PROCESSING', data };
+};
+
+/**
  * Atomically credits wallets and finalizes an AEPS withdrawal that the bank has
  * confirmed as successful. Idempotent: only a PENDING or PROCESSING transaction
  * may transition to SUCCESS, so concurrent reconciliation cannot double-credit.
@@ -613,6 +719,9 @@ export const applyAepsWithdrawalSuccess = async ({
   amount,
   providerRef,
   message,
+  // Icchhamati withdrawals land in the Trade wallet; PaySprint's pass
+  // PaysprintAepsWallet so the two providers' money never mixes.
+  retailerWallet = AepsWallet,
 }) => {
   const session = await mongoose.startSession();
   session.startTransaction();
@@ -633,7 +742,7 @@ export const applyAepsWithdrawalSuccess = async ({
 
     // Principal back to the retailer's AEPS wallet; the commission split
     // (retailer net of TDS, distributor, admin) follows the rate card.
-    await AepsWallet.findOneAndUpdate(
+    await retailerWallet.findOneAndUpdate(
       { userId, userModel: 'Retailer' },
       { $inc: { balance: numericAmount } },
       { upsert: true, session }
@@ -644,7 +753,7 @@ export const applyAepsWithdrawalSuccess = async ({
       retailerGross: getAepsWithdrawalCommission(numericAmount),
       distributorGross: getDistributorCommission('AEPS_WITHDRAWAL', numericAmount),
       pool: getApiCommission('AEPS_WITHDRAWAL', numericAmount),
-      retailerWallet: AepsWallet,
+      retailerWallet,
       distributorWallet: AepsWallet,
     });
 

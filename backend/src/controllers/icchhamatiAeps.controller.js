@@ -27,7 +27,7 @@ import {
   creditTradeInflow as applyAadhaarPaySuccess,
   syncUpiCashWithdrawal,
 } from '../utils/upiCashWithdrawal.js';
-import { aepsKycDone } from '../utils/services.js';
+import { icchhamatiKycDone, paysprintKycDone } from '../utils/services.js';
 import { uploadOnR2 } from '../utils/r2.js';
 import { loggableResponse } from '../utils/integrationLogger.js';
 
@@ -201,7 +201,8 @@ export const txnFields = (data) => {
  * isMerchantKycComplete (which locks the identity documents) in step with it.
  */
 export const recordStep = async (retailer, step) => {
-  const done = aepsKycDone({ icchhamatiAeps: { step } });
+  // A retailer already verified on PaySprint keeps the lock whatever Icchhamati says.
+  const done = icchhamatiKycDone({ icchhamatiAeps: { step } }) || paysprintKycDone(retailer);
   if (retailer.icchhamatiAeps.step === step && retailer.isMerchantKycComplete === done) return;
   retailer.icchhamatiAeps.step = step;
   retailer.icchhamatiAeps.stepAt = new Date();

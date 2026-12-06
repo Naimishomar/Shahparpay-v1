@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import type { AepsProvider } from '../lib/services';
 
 type UserRole = 'admin' | 'distributor' | 'retailer';
 
@@ -25,6 +26,11 @@ interface User {
     signupSource?: 'distributor' | 'self';
     /** Set once a self signup's ₹99 onboarding charge is paid. */
     signupFeePaidAt?: string | null;
+    isMerchantKycComplete?: boolean;
+    /** PaySprint bank pipes the merchant is approved on. */
+    activeAepsPipes?: string[];
+    /** The AEPS provider(s) the admin put this retailer on; absent means Icchhamati. */
+    aepsProvider?: AepsProvider;
 }
 
 interface AuthContextType {

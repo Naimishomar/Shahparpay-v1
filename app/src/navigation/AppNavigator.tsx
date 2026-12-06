@@ -26,7 +26,10 @@ import { BbpsServiceScreen } from '@/screens/retailer/BbpsServiceScreen';
 import { FundRequestScreen } from '@/screens/retailer/FundRequestScreen';
 import { AddMoneyScreen } from '@/screens/retailer/AddMoneyScreen';
 import { BiometricSupportScreen } from '@/screens/retailer/BiometricSupportScreen';
+import { PipeStatusScreen } from '@/screens/retailer/PipeStatusScreen';
+import { PaysprintWalletScreen } from '@/screens/retailer/PaysprintWalletScreen';
 import { ProfileScreen } from '@/screens/retailer/ProfileScreen';
+import { KycStatusScreen } from '@/screens/retailer/KycStatusScreen';
 import { AdminPortalScreen } from '@/screens/admin/AdminPortalScreen';
 import { DistributorPortalScreen } from '@/screens/distributor/DistributorPortalScreen';
 import { RetailersScreen } from '@/screens/distributor/RetailersScreen';
@@ -119,7 +122,10 @@ const RETAILER_SCREENS: [string, React.ComponentType<any>][] = ([
   ['FundRequest', FundRequestScreen],
   ['AddMoney', AddMoneyScreen],
   ['BiometricSupport', BiometricSupportScreen],
+  ['PipeStatus', PipeStatusScreen],
+  ['PaysprintWallet', PaysprintWalletScreen],
   ['Profile', ProfileScreen],
+  ['KycStatus', KycStatusScreen],
   ...COMMON_SCREENS,
 ] as [string, React.ComponentType<any>][]).map(([name, Screen]): [string, React.ComponentType<any>] => [name, withServiceGate(name, Screen)]);
 

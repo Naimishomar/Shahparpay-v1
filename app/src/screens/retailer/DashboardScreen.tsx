@@ -175,9 +175,13 @@ export const DashboardScreen: React.FC = () => {
   const go = (route: string, params?: object) => () => navigation.navigate(route, params);
 
   const b = balances.data;
-  const wallets = [
+  const wallets: { key: string; icon: string; label: string; amount?: number; route?: string }[] = [
     { key: 'aeps', icon: 'wallet-outline', label: 'Trade Wallet', amount: b?.aepsBalance },
     { key: 'main', icon: 'wallet-outline', label: 'Utility Wallet', amount: b?.mainBalance },
+    // PaySprint's AEPS wallet, only when the admin put the retailer on PaySprint; never mixed with the two above.
+    ...(b?.paysprint
+      ? [{ key: 'psAeps', icon: 'wallet-outline', label: 'PaySprint AEPS Wallet', amount: b.paysprint.aepsBalance, route: 'PaysprintWallet' }]
+      : []),
   ];
   const quickActions = QUICK_ACTIONS.filter((a) => isRouteEnabled(user, a.route));
 
@@ -236,7 +240,13 @@ export const DashboardScreen: React.FC = () => {
           }
         >
           {wallets.map((w) => (
-            <View key={w.key} style={[styles.walletCard, { width: contentWidth }]}>
+            <Pressable
+              key={w.key}
+              disabled={!w.route}
+              onPress={w.route ? go(w.route) : undefined}
+              accessibilityRole={w.route ? 'button' : undefined}
+              style={[styles.walletCard, { width: contentWidth }]}
+            >
               <View style={styles.walletIcon}>
                 <MaterialCommunityIcons name={w.icon as any} size={22} color={colors.highlight} />
               </View>
@@ -248,7 +258,7 @@ export const DashboardScreen: React.FC = () => {
                   {money(w.amount)}
                 </Text>
               </View>
-            </View>
+            </Pressable>
           ))}
         </ScrollView>
         <View style={styles.dots} accessibilityElementsHidden importantForAccessibility="no">

@@ -20,6 +20,7 @@ const GROUPS: { title: string; items: { label: string; route: string; icon: stri
       { label: 'Micro ATM', route: 'MATM', icon: 'credit-card-outline' },
       { label: 'DMT', route: 'DMT', icon: 'bank-transfer' },
       { label: 'UPI cash withdrawal', route: 'UpiCashWithdrawal', icon: 'qrcode-scan' },
+      { label: 'PaySprint wallet', route: 'PaysprintWallet', icon: 'wallet-outline' },
     ],
   },
   {
@@ -38,6 +39,7 @@ const GROUPS: { title: string; items: { label: string; route: string; icon: stri
       { label: 'PAN card', route: 'PAN', icon: 'card-account-details-outline' },
       { label: 'TaxSuite filing', route: 'ITR', icon: 'file-document-outline' },
       { label: 'Leads', route: 'LeadGeneration', icon: 'account-plus-outline' },
+      { label: 'KYC status', route: 'KycStatus', icon: 'check-decagram-outline' },
     ],
   },
   {

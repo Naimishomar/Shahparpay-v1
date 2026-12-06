@@ -9,6 +9,11 @@ import {
   refreshAccessToken,
   logoutUser,
   verifyEmailOtp,
+  generateAadhaarOtp,
+  verifyAadhaarOtp,
+  verifyPan,
+  generateOnboardUrl,
+  updateKycStatus,
   updateProfile,
   changePassword,
   forgotPassword,
@@ -20,6 +25,7 @@ import { createSignupFeeQr, getTopupStatus } from '../controllers/topup.controll
 import { authMiddlewares } from '../middlewares/auth.middleware.js';
 import { upload } from '../middlewares/multer.middleware.js';
 import { authLimiter } from '../middlewares/rateLimit.middleware.js';
+import { requireAepsProvider } from '../middlewares/service.middleware.js';
 
 const router = Router();
 
@@ -34,6 +40,15 @@ router.post('/refresh-token', refreshAccessToken);
 router.post('/logout', authMiddlewares, logoutUser);
 router.put('/update-profile', authMiddlewares, upload.single('profilePicture'), updateProfile);
 router.put('/change-password', authLimiter, authMiddlewares, changePassword);
+
+// PaySprint AEPS merchant onboarding. A retailer must be on PaySprint; each
+// handler also checks the caller owns the merchant code (canActOnMerchant).
+const paysprintOnly = requireAepsProvider('paysprint');
+router.post('/paysprint/aadhaar/send-otp', authMiddlewares, paysprintOnly, generateAadhaarOtp);
+router.post('/paysprint/aadhaar/verify-otp', authMiddlewares, paysprintOnly, verifyAadhaarOtp);
+router.post('/paysprint/pan/verify', authMiddlewares, paysprintOnly, verifyPan);
+router.post('/paysprint/get-onboard-url', authMiddlewares, paysprintOnly, generateOnboardUrl);
+router.post('/paysprint/update-kyc-status', authMiddlewares, paysprintOnly, updateKycStatus);
 
 router.post(
   '/create-distributor',

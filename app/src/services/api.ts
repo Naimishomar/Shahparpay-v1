@@ -52,11 +52,14 @@ type TokenRefreshedHandler = (token: string, user?: any, role?: string) => void;
  */
 const MINUTE = 60_000;
 const CACHE_TTL: Record<string, number> = {
-  // Reference data.
+  // Reference data: PaySprint caches the bank list server-side for 24h.
+  [API_ENDPOINTS.aeps.banks]: 60 * MINUTE,
   [API_ENDPOINTS.recharge.operators]: 60 * MINUTE,
   [API_ENDPOINTS.recharge.circles]: 60 * MINUTE,
   [API_ENDPOINTS.recharge.billCategories]: 60 * MINUTE,
   // Onboarding state changes only through flows that mutate and thus flush.
+  [API_ENDPOINTS.aeps.merchantStatus]: 2 * MINUTE,
+  [API_ENDPOINTS.aeps.pipesVerify]: 5 * MINUTE,
   [API_ENDPOINTS.pan.myPsaStatus]: 5 * MINUTE,
   [API_ENDPOINTS.pan.myStdPsaStatus]: 5 * MINUTE,
   // Money: short enough that a stale read is never how a retailer finds out.
@@ -110,8 +113,9 @@ class ApiService {
       timeout: 30000,
       headers: {
         'Content-Type': 'application/json',
-        // The backend reports app-originated Micro ATM results as platform
-        // "App" (web is "Web"); it reads this header to tell them apart.
+        // PaySprint wants accessmode APP for Android-captured biometrics (SITE
+        // for the web), and Micro ATM results are reported as platform "App".
+        // The backend reads this header for both.
         'X-Client': 'APP',
       },
     });
@@ -136,7 +140,7 @@ class ApiService {
 
         // Only the genuinely public endpoints are exempt. `/api/auth/` also
         // hosts authenticated routes (update-profile, change-password,
-        // create-retailer); excluding the whole prefix meant an
+        // paysprint/*, create-retailer); excluding the whole prefix meant an
         // expired token failed those outright instead of refreshing.
         const isPublicAuthCall = PUBLIC_AUTH_PATHS.some((path) => original?.url?.startsWith(path));
 
@@ -369,6 +373,10 @@ class ApiService {
     return this.post(API_ENDPOINTS.auth.verifyEmailOtp, { email, otp });
   }
 
+  async getPaysprintOnboardUrl(merchantId: string, isNew: boolean, pipe?: string, callbackUrl?: string) {
+    return this.post(API_ENDPOINTS.auth.paysprintOnboardUrl, { merchantId, isNew, pipe, callbackUrl });
+  }
+
   // Wallet endpoints
   async getWalletBalance() {
     return this.get(API_ENDPOINTS.wallet.balance);
@@ -415,6 +423,85 @@ class ApiService {
     return this.put(API_ENDPOINTS.auth.changePassword, data);
   }
 
+  async updateKycStatus(jwt: string) {
+    return this.post(API_ENDPOINTS.auth.paysprintUpdateKyc, { jwt });
+  }
+
+  // ---------------------------------------------------------------- AEPS
+  async getAepsBanks() {
+    return this.get(API_ENDPOINTS.aeps.banks);
+  }
+
+  /** merchantcode is optional: the backend falls back to the caller. */
+  async getAepsMerchantStatus(params?: {
+    merchantcode?: string;
+    pipe?: string;
+    forceRefresh?: boolean;
+  }) {
+    return this.get(API_ENDPOINTS.aeps.merchantStatus, params);
+  }
+
+  async verifyAepsPipes() {
+    return this.get(API_ENDPOINTS.aeps.pipesVerify);
+  }
+
+  async getOnboardingPlan(pipe: string) {
+    return this.get(API_ENDPOINTS.aeps.onboardingPlan, { pipe });
+  }
+
+  async getPidOptions(data: Record<string, any>) {
+    return this.post(API_ENDPOINTS.aeps.pidOptions, data);
+  }
+
+  async aepsBalanceEnquiry(data: Record<string, any>) {
+    return this.post(API_ENDPOINTS.aeps.balanceEnquiry, data);
+  }
+
+  /** Withdrawals above the OTP threshold need this first. */
+  async aepsInitiateOtp(data: Record<string, any>) {
+    return this.post(API_ENDPOINTS.aeps.initiateOtp, data);
+  }
+
+  async aepsCashWithdrawal(data: Record<string, any>) {
+    return this.post(API_ENDPOINTS.aeps.cashWithdrawal, data);
+  }
+
+  async aepsCashDeposit(data: Record<string, any>) {
+    return this.post(API_ENDPOINTS.aeps.cashDeposit, data);
+  }
+
+  async aepsAadhaarPay(data: Record<string, any>) {
+    return this.post(API_ENDPOINTS.aeps.aadhaarPay, data);
+  }
+
+  async aepsMiniStatement(data: Record<string, any>) {
+    return this.post(API_ENDPOINTS.aeps.miniStatement, data);
+  }
+
+  async aepsTxnStatus(reference: string) {
+    return this.post(API_ENDPOINTS.aeps.txnStatus, { reference });
+  }
+
+  async aepsKycSendOtp(data: Record<string, any>) {
+    return this.post(API_ENDPOINTS.aeps.kycSendOtp, data);
+  }
+
+  async aepsKycResendOtp(data: Record<string, any>) {
+    return this.post(API_ENDPOINTS.aeps.kycResendOtp, data);
+  }
+
+  async aepsKycVerifyOtp(data: Record<string, any>) {
+    return this.post(API_ENDPOINTS.aeps.kycVerifyOtp, data);
+  }
+
+  async aepsActivateMerchant(data: Record<string, any>) {
+    return this.post(API_ENDPOINTS.aeps.kycActivate, data);
+  }
+
+  async aepsDailyAuth(data: Record<string, any>) {
+    return this.post(API_ENDPOINTS.aeps.dailyAuth, data);
+  }
+
   // ------------------------------------------------------ Icchhamati AEPS
   // The backend answers refusals with a 4xx and a retailer-facing message;
   // these return that envelope instead of throwing so screens read one shape.
@@ -426,6 +513,53 @@ class ApiService {
       if (body && typeof body === 'object') return body;
       throw error;
     }
+  }
+
+  // ------------------------------------------------- PaySprint wallets
+  // Same envelope as Icchhamati AEPS: a refusal comes back as { success: false, message }.
+  async psWalletBalance() {
+    return this.envelope(this.get(API_ENDPOINTS.psWallet.balance));
+  }
+
+
+  async psWalletHistory() {
+    return this.envelope(this.get(API_ENDPOINTS.psWallet.history));
+  }
+
+  async psBanks() {
+    return this.envelope(this.get(API_ENDPOINTS.psWallet.banks));
+  }
+
+  async psBanksSync() {
+    return this.envelope(this.get(API_ENDPOINTS.psWallet.banksSync));
+  }
+
+  async psAddBank(data: { accountNumber: string; ifscCode: string; bankName: string; accountHolderName?: string; accountType?: string }) {
+    return this.envelope(this.post(API_ENDPOINTS.psWallet.banks, data));
+  }
+
+  async psBankStatus(id: string) {
+    return this.envelope(this.get(`${API_ENDPOINTS.psWallet.banks}/${encodeURIComponent(id)}/status`));
+  }
+
+  async psRemoveBank(id: string) {
+    return this.envelope(this.delete(`${API_ENDPOINTS.psWallet.banks}/${encodeURIComponent(id)}`));
+  }
+
+  async psBankDocument(bankId: string, passbook: { uri: string; name: string; type: string }) {
+    return this.envelope(this.postForm(API_ENDPOINTS.psWallet.bankDocument, { bankId, doctype: 'PAN' }, { passbook }, 60000));
+  }
+
+  async psSettleConfig() {
+    return this.envelope(this.get(API_ENDPOINTS.psWallet.settleConfig));
+  }
+
+  async psSettle(data: { bankId: string; amount: number; pin: string; mode: string }) {
+    return this.envelope(this.post(API_ENDPOINTS.psWallet.settle, data));
+  }
+
+  async psSettleStatus(transactionId: string) {
+    return this.envelope(this.post(API_ENDPOINTS.psWallet.settleStatus, { transactionId }));
   }
 
   async icchAepsStatus() {
@@ -638,6 +772,11 @@ class ApiService {
 
   async getCollectionHistory() {
     return this.get(API_ENDPOINTS.collect.history);
+  }
+
+  /** Leftover QR wallet money -> Utility, behind the wallet PIN. */
+  async transferQrToMain(data: { amount: number; pin: string }) {
+    return this.post(API_ENDPOINTS.wallet.transfer, { ...data, from: 'QR' });
   }
 
   // --------------------------------------------------------------- TOP-UP

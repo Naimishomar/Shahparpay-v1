@@ -6,6 +6,8 @@ import ReceiptPrinter from "../components/ReceiptPrinter"
 import StatusMark from "../components/StatusMark"
 import logo from "../assets/logo.png"
 import axios from "axios"
+import { useAuth } from "../context/AuthContext"
+import { usesAepsProvider } from "../lib/services"
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, BookOpen, Download, Receipt } from "lucide-react"
 import {
     DayList, Seg, FIELD, Figures, PeriodPicker, ReportHeader, SearchBox, StatusPill, Toolbar,
@@ -55,6 +57,14 @@ const WalletLedger = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [wallet, setWallet] = useState<WalletKey>("ALL");
+    // A retailer on PaySprint also reads the ledger of the PaySprint AEPS
+    // wallet on its own: it never shares money with Trade / Utility.
+    const { user } = useAuth();
+    const onPaysprint = usesAepsProvider(user, 'paysprint');
+    const [provider, setProvider] = useState<"icchhamati" | "paysprint">("icchhamati");
+    const ps = provider === "paysprint";
+    const AEPS_NAME = ps ? "PaySprint AEPS Wallet" : "Trade Wallet";
+    const MAIN_NAME = "Utility Wallet";
     const [period, setPeriod] = useState<Period>("30");
     const [custom, setCustom] = useState<Range>({ start: "", end: "" });
     const [search, setSearch] = useState("");
@@ -71,6 +81,7 @@ const WalletLedger = () => {
         setLoading(true);
         const params = new URLSearchParams();
         if (wallet !== "ALL") params.set("wallet", wallet);
+        if (ps) params.set("provider", "paysprint");
         if (range.start && range.end) { params.set("startDate", range.start); params.set("endDate", range.end); }
         axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/wallet/ledger?${params}`, {
             headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
@@ -84,7 +95,7 @@ const WalletLedger = () => {
             .catch(() => { if (live) { setRows([]); setError("The ledger could not be loaded. Check your connection and try again."); } })
             .finally(() => { if (live) setLoading(false); });
         return () => { live = false; };
-    }, [wallet, range.start, range.end, period, custom.start, custom.end]);
+    }, [wallet, range.start, range.end, period, custom.start, custom.end, ps]);
 
     // A new filter starts the list from the top.
     useEffect(() => { setShown(PAGE); setOpen(null); }, [wallet, range.start, range.end, search, direction, txnType]);
@@ -111,17 +122,17 @@ const WalletLedger = () => {
             earned += num(r.COMMISSION) - num(r.TDS);
         }
         const inHint = earned > 0 ? `Includes ${money(earned)} commission after TDS` : "Credits to the wallet";
-        if (wallet === "ALL") {
+        if (wallet === "ALL" && !ps) {
             return [
-                { label: "Trade Wallet balance", value: money(balances.aeps), hint: "Withdrawals and settlements" },
-                { label: "Utility Wallet balance", value: money(balances.main), hint: "Recharge, bills, PAN and other services" },
+                { label: `${AEPS_NAME} balance`, value: money(balances.aeps), hint: "Withdrawals and settlements" },
+                { label: `${MAIN_NAME} balance`, value: money(balances.main), hint: ps ? "PaySprint cash deposits and charges" : "Recharge, bills, PAN and other services" },
                 { label: "Money in", value: money(moneyIn), hint: inHint, tone: "in" },
                 { label: "Money out", value: money(moneyOut), hint: "Debits from the wallet" },
             ];
         }
         // Rows are newest first: the last row opened the period, the first closed it.
         // With no entries the balance is unknown for a past period; only an open-ended one ends today.
-        const current = wallet === "AEPS" ? balances.aeps : balances.main;
+        const current = wallet === "AEPS" || ps ? balances.aeps : balances.main;
         const today = new Date().toISOString().slice(0, 10);
         const idle = !range.end || range.end >= today ? money(current) : "—";
         const opening = rows.length ? money(rows[rows.length - 1].OPENING) : idle;
@@ -132,7 +143,8 @@ const WalletLedger = () => {
             { label: "Money out", value: money(moneyOut), hint: "Debits from the wallet" },
             { label: "Closing balance", value: closing, hint: "Opening + in − out" },
         ];
-    }, [rows, wallet, balances, range.start, range.end]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [rows, wallet, balances, range.start, range.end, ps]);
 
     const exportRows = () => filtered.map((r) => [
         dateTimeOf(r.DATE), r.UTR, walletName(r.WALLET), r.TXNTYPE, r.NARRATION, r.remarks || "", r.REASON || "",
@@ -140,7 +152,7 @@ const WalletLedger = () => {
     ]);
     const HEAD = ["Date", "Reference", "Wallet", "Transaction", "Details", "Status", "Reason", "Opening", "Amount", "Commission", "TDS", "GST", "Change", "Closing"];
     const periodText = range.start ? `${range.start} to ${range.end}` : "All time";
-    const walletText = wallet === "ALL" ? "All wallets" : wallet === "AEPS" ? "Trade Wallet" : "Utility Wallet";
+    const walletText = ps ? AEPS_NAME : wallet === "ALL" ? "All wallets" : wallet === "AEPS" ? AEPS_NAME : MAIN_NAME;
 
     return (
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
@@ -148,7 +160,7 @@ const WalletLedger = () => {
             <ReportHeader
                 icon={<BookOpen className="h-6 w-6" />}
                 title="Wallet Ledger"
-                description="Every rupee in and out of your Trade and Utility wallets, with the balance after each entry."
+                description={ps ? `Every rupee in and out of your ${AEPS_NAME}, with the balance after each entry.` : `Every rupee in and out of your ${AEPS_NAME} and ${MAIN_NAME}, with the balance after each entry.`}
                 onCsv={() => downloadCsv("WalletLedger", HEAD, exportRows())}
                 onPdf={() => downloadPdf("Wallet Ledger", `${walletText} · ${periodText}`, HEAD, exportRows())}
             />
@@ -157,7 +169,10 @@ const WalletLedger = () => {
 
             <Toolbar>
                 <div className="flex flex-wrap items-center gap-2">
-                    <Seg label="Wallet" value={wallet} onChange={setWallet} options={[["ALL", "All wallets"], ["AEPS", "Trade Wallet"], ["MAIN", "Utility Wallet"]] as const} />
+                    {onPaysprint && (
+                        <Seg label="Provider" value={provider} onChange={(p) => { setProvider(p); setWallet("ALL"); }} options={[["icchhamati", "Trade & Utility"], ["paysprint", "PaySprint AEPS"]] as const} />
+                    )}
+                    {!ps && <Seg label="Wallet" value={wallet} onChange={setWallet} options={[["ALL", "All wallets"], ["AEPS", AEPS_NAME], ["MAIN", MAIN_NAME]] as const} />}
                     <Seg label="Direction" value={direction} onChange={setDirection} options={[["all", "All"], ["in", "Money in"], ["out", "Money out"]] as const} />
                 </div>
                 <div className="flex flex-wrap items-center gap-2">

@@ -50,6 +50,11 @@ const bankAccountSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    // PaySprint payout (settlement of the PaySprint AEPS wallet) accounts.
+    // Icchhamati's Trade settlement uses Icchhamati beneficiaries, not this.
+    accountType: { type: String, enum: ['PRIMARY', 'RELATIVE'], default: 'PRIMARY' },
+    documentRequired: { type: Boolean, default: false },
+    payoutAccountStatus: { type: Number, default: null },
   },
   { timestamps: true }
 );

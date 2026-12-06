@@ -2,7 +2,7 @@
 // The two calls that decide what a retailer sees and whether money moves.
 import assert from 'node:assert';
 import { onboardingStep, transactionOutcome, normaliseStates, normaliseBanks, recordStep, fingpayFailed, failureReason, correctedDraft, draftDetails, txnFields, readTxnRequest, aadhaarAddress, normaliseUpiCashWithdrawalResponse } from './icchhamatiAeps.controller.js';
-import { parseServicesUpdate } from '../utils/services.js';
+import { parseServicesUpdate, aepsKycDone } from '../utils/services.js';
 
 // --- Receipt fields from /doAeps ------------------------------------------
 
@@ -175,8 +175,22 @@ assert.deepEqual(parseServicesUpdate({ disabledServices: ['aeps'] }).set, {
   disabledServices: ['aeps'],
 });
 assert.ok(parseServicesUpdate({}).error);
-// The retired AEPS provider switch is no longer a field anyone can set.
-assert.ok(parseServicesUpdate({ aepsProvider: 'both' }).error);
+// The admin's AEPS provider pick: one provider or both; anything else is refused.
+assert.deepEqual(parseServicesUpdate({ aepsProvider: 'both' }).set, { aepsProvider: 'both' });
+assert.ok(parseServicesUpdate({ aepsProvider: 'fingpay' }).error);
+
+// KYC done follows the provider(s) the admin picked.
+{
+  const ready = { icchhamatiAeps: { step: 'ready' } };
+  const piped = { activeAepsPipes: ['bank2'] };
+  assert.equal(aepsKycDone({ ...ready }), true, 'no provider stored means Icchhamati');
+  assert.equal(aepsKycDone({ aepsProvider: 'paysprint', ...ready }), false, 'Icchhamati step does not count for a PaySprint-only retailer');
+  assert.equal(aepsKycDone({ aepsProvider: 'paysprint', ...piped }), true);
+  assert.equal(aepsKycDone({ aepsProvider: 'icchhamati', ...piped }), false, 'PaySprint pipes do not count on Icchhamati');
+  assert.equal(aepsKycDone({ aepsProvider: 'both', ...piped }), true);
+  assert.equal(aepsKycDone({ aepsProvider: 'both', ...ready }), true);
+  assert.equal(aepsKycDone({ aepsProvider: 'both' }), false);
+}
 
 // --- provider lists (shapes as the live gateway returns them) --------------
 

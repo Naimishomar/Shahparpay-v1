@@ -37,11 +37,70 @@ export const INDIAN_STATES = [
   "Puducherry",
 ];
 
-/** AEPS withdrawals and Aadhaar Pay above this need a customer OTP first. */
+/**
+ * Exact values PaySprint's `activate_merchant` accepts for
+ * `nature_of_bussiness` (bank5 only). The backend rejects anything else, so
+ * this list must stay in step with NATURE_OF_BUSINESS_OPTIONS in
+ * backend/src/controllers/aepsPayment.controller.js.
+ */
+export const NATURE_OF_BUSINESS = [
+  'Agriculture',
+  'Antique Dealer',
+  'Arms Dealer',
+  'Art Dealer',
+  'Banking',
+  'Mobility',
+  'Barber',
+  'Parlour',
+  'Salon',
+  'Bullion Dealer and Jeweller',
+  'Casino',
+  'Gaming Application',
+  'Educational Institute',
+  'Financial Institution',
+  'Healthcare',
+  'Pharma',
+  'Import And Export Trader',
+  'Law',
+  'Accountancy firm',
+  'Liquor',
+  'Manufacturing',
+  'Marketing including Multi-level Marketing',
+  'Media',
+  'Pawn Shop',
+  'Money Lender',
+  'Money Changer',
+  'Real Estate',
+  'Restaurant and Hospitality',
+  'Retail Shop',
+  'Service Provider',
+  'Small vendor',
+  'Kirana shop',
+  'Stock Trading',
+  'Brokerage',
+  'Transport',
+  'Logistics',
+  'Wholesale Trading',
+  'Others',
+];
+
+/** Every AEPS pipe the backend can onboard, in the order PaySprint lists them. */
+export const AEPS_PIPES = [
+  { key: 'bank2', label: 'Bank 2' },
+  { key: 'bank3', label: 'Bank 3' },
+  { key: 'bank4', label: 'Bank 4 (City Union)' },
+  { key: 'bank5', label: 'Bank 5' },
+  { key: 'bank6', label: 'Bank 6' },
+];
+
+/** Icchhamati: AEPS withdrawals and Aadhaar Pay above this need a customer OTP first. */
 export const AEPS_OTP_THRESHOLD = 4000;
 
 /** Icchhamati caps a single AEPS transaction at this amount. */
 export const AEPS_MAX_WITHDRAWAL = 10000;
+
+/** PaySprint: cash withdrawals above this need a customer OTP first. */
+export const PAYSPRINT_AEPS_OTP_THRESHOLD = 5000;
 
 export interface MenuEntry {
   name: string;
@@ -111,6 +170,8 @@ export const SERVICE_ITEMS: MenuEntry[] = [
   { name: 'Lead Generation', route: 'LeadGeneration', icon: 'account-plus-outline', hint: 'Loans & cards', group: 'Government' },
 
   { name: 'Commission Slab', route: 'CommissionSlab', icon: 'percent-outline', hint: 'What you earn on every service', group: 'Account' },
+  { name: 'PaySprint Wallet', route: 'PaysprintWallet', icon: 'wallet-outline', hint: 'Balance and settlement', group: 'Banking' },
+  { name: 'KYC Status', route: 'KycStatus', icon: 'shield-check-outline', hint: 'PaySprint verification', group: 'Account' },
   { name: 'Support Center', route: 'Support', icon: 'headset', hint: 'Raise an issue', group: 'Account' },
 ];
 
@@ -165,6 +226,11 @@ export const API_ENDPOINTS = {
     verifyEmailOtp: '/api/auth/verify-email-otp',
     updateProfile: '/api/auth/update-profile',
     changePassword: '/api/auth/change-password',
+    paysprintOnboardUrl: '/api/auth/paysprint/get-onboard-url',
+    paysprintUpdateKyc: '/api/auth/paysprint/update-kyc-status',
+    aadhaarSendOtp: '/api/auth/paysprint/aadhaar/send-otp',
+    aadhaarVerifyOtp: '/api/auth/paysprint/aadhaar/verify-otp',
+    verifyPan: '/api/auth/paysprint/pan/verify',
     createRetailer: '/api/auth/create-retailer',
     signupRetailer: '/api/auth/signup-retailer',
     signupFeeQr: '/api/auth/signup-fee/qr',
@@ -185,7 +251,37 @@ export const API_ENDPOINTS = {
     recentTransactions: '/api/dashboard/recent-transactions',
     commissionByDay: '/api/dashboard/commission-by-day',
   },
+  aeps: {
+    merchantStatus: '/api/aeps/merchant-status',
+    pipesVerify: '/api/aeps/pipes/verify',
+    onboardingPlan: '/api/aeps/onboarding/plan',
+    pidOptions: '/api/aeps/get-pid-options',
+    banks: '/api/aeps/banks',
+    balanceEnquiry: '/api/aeps/balance-enquiry',
+    initiateOtp: '/api/aeps/initiate-otp',
+    cashWithdrawal: '/api/aeps/cash-withdrawal',
+    cashDeposit: '/api/aeps/cash-deposit',
+    aadhaarPay: '/api/aeps/aadhaar-pay',
+    miniStatement: '/api/aeps/mini-statement',
+    txnStatus: '/api/aeps/txn-status',
+    kycSendOtp: '/api/aeps/kyc/send-otp',
+    kycResendOtp: '/api/aeps/kyc/resend-otp',
+    kycVerifyOtp: '/api/aeps/kyc/verify-otp',
+    kycActivate: '/api/aeps/kyc/activate-merchant',
+    dailyAuth: '/api/aeps/daily-auth',
+  },
   // Icchhamati (Fingpay) AEPS.
+  // PaySprint's AEPS wallet (kept apart from Utility / Trade).
+  psWallet: {
+    balance: '/api/aeps/paysprint-wallet/balance',
+    history: '/api/aeps/paysprint-wallet/history',
+    banks: '/api/aeps/paysprint-wallet/banks',
+    banksSync: '/api/aeps/paysprint-wallet/banks/sync',
+    bankDocument: '/api/aeps/paysprint-wallet/banks/document',
+    settleConfig: '/api/aeps/paysprint-wallet/settle/config',
+    settle: '/api/aeps/paysprint-wallet/settle',
+    settleStatus: '/api/aeps/paysprint-wallet/settle/status',
+  },
   icchAeps: {
     status: '/api/aeps/icchhamati/status',
     states: '/api/aeps/icchhamati/states',
@@ -325,6 +421,7 @@ export const STORAGE_KEYS = {
   theme: 'theme',
   /** The admin's own session, parked while they are signed in as someone else. */
   adminSession: 'adminSession',
+  selectedPipe: 'selectedPipe',
 };
 
 export const DATE_FILTER_OPTIONS = [
@@ -341,4 +438,9 @@ export const TRANSACTION_STATUS = {
   SUCCESS: 'SUCCESS',
   FAILED: 'FAILED',
   PENDING: 'PENDING',
+};
+
+export const KYC_STEPS = {
+  WEB_KYC: 'web',
+  BIOMETRIC: 'biometric',
 };

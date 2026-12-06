@@ -355,6 +355,7 @@ export const checkSettlementStatus = async (req, res) => {
       transactionId: String(transactionId),
       userId: req.user.id,
       type: { $in: ['AEPS_SETTLEMENT', 'DIRECT_PAYOUT'] },
+      'metadata.provider': { $ne: 'paysprint' },
     });
     if (!txn) {
       return res.status(404).json({ success: false, message: 'Transaction not found' });
@@ -400,9 +401,11 @@ export const getSettlementHistory = async (req, res) => {
     const allowedTypes = ['AEPS_SETTLEMENT', 'DIRECT_PAYOUT', 'AEPSTOMAIN'];
     const selectedType = allowedTypes.includes(type) ? type : 'AEPS_SETTLEMENT';
 
+    // Trade wallet only: PaySprint settlements and transfers have their own history.
     const history = await Transaction.find({
       userId: req.user.id,
       type: selectedType,
+      'metadata.provider': { $ne: 'paysprint' },
     })
       .sort({ createdAt: -1 })
       .limit(50);

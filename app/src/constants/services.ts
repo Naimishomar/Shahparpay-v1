@@ -34,6 +34,9 @@ export const SERVICES = [
 export const ROUTE_SERVICE: Record<string, ServiceKey> = {
   AEPS: 'aeps',
   UpiCashWithdrawal: 'aeps',
+  PipeStatus: 'aeps',
+  KycStatus: 'aeps',
+  PaysprintWallet: 'aeps',
   MATM: 'matm',
   DMT: 'dmt',
   Recharge: 'recharge',
@@ -44,14 +47,43 @@ export const ROUTE_SERVICE: Record<string, ServiceKey> = {
   LeadGeneration: 'lead',
 };
 
+/** PaySprint's bank pipes and merchant KYC mean nothing to a retailer on Icchhamati AEPS. */
+const PAYSPRINT_ONLY_ROUTES = ['PipeStatus', 'KycStatus', 'PaysprintWallet'];
+/** UPI cash withdrawal runs on the Icchhamati outlet. */
+const ICCHHAMATI_ONLY_ROUTES = ['UpiCashWithdrawal'];
+
 /** Admins and distributors are never gated; a retailer is unless switched off. */
 export const isRouteEnabled = (
-  user: { role?: string; disabledServices?: string[] } | null | undefined,
+  user: { role?: string; disabledServices?: string[]; aepsProvider?: string } | null | undefined,
   route: string
 ) => {
   const key = ROUTE_SERVICE[route];
   if (!key || user?.role !== 'retailer') return true;
+  if (PAYSPRINT_ONLY_ROUTES.includes(route) && !usesAepsProvider(user, 'paysprint')) return false;
+  if (ICCHHAMATI_ONLY_ROUTES.includes(route) && !usesAepsProvider(user, 'icchhamati')) return false;
   return !user.disabledServices?.includes(key);
+};
+
+/** AEPS choices for a retailer, set by the admin. Keys match backend/src/utils/services.js. */
+export const AEPS_PROVIDERS = [
+  { key: 'paysprint', label: 'PaySprint' },
+  { key: 'icchhamati', label: 'Icchhamati' },
+  { key: 'both', label: 'Both' },
+] as const;
+
+export type AepsProvider = (typeof AEPS_PROVIDERS)[number]['key'];
+
+/** Retailers stored before the admin picked are on Icchhamati. */
+export const aepsProviderOf = (user: { aepsProvider?: string } | null | undefined): AepsProvider =>
+  AEPS_PROVIDERS.find((p) => p.key === user?.aepsProvider)?.key ?? 'icchhamati';
+
+/** Whether the retailer may use this provider's AEPS ('both' allows either). */
+export const usesAepsProvider = (
+  user: { aepsProvider?: string } | null | undefined,
+  provider: 'paysprint' | 'icchhamati'
+) => {
+  const chosen = aepsProviderOf(user);
+  return chosen === 'both' || chosen === provider;
 };
 
 /** Icchhamati onboarding steps, as the backend records them, in plain words. */
@@ -70,12 +102,23 @@ export const AEPS_STEP_LABELS: Record<string, string> = {
   ready: 'KYC verified',
 };
 
-type WithAepsStep = { icchhamatiAeps?: { step?: string | null } | null };
+type WithAepsStep = {
+  aepsProvider?: string;
+  activeAepsPipes?: string[];
+  icchhamatiAeps?: { step?: string | null } | null;
+};
 
-/** Whether the retailer's AEPS KYC is done: the Icchhamati step is past eKYC. */
+const icchhamatiDone = (r: WithAepsStep | null | undefined) => ['twofa', 'ready'].includes(String(r?.icchhamatiAeps?.step));
+const paysprintDone = (r: WithAepsStep | null | undefined) =>
+  usesAepsProvider(r, 'paysprint') && (r?.activeAepsPipes?.length ?? 0) > 0;
+
+/** Whether the retailer's AEPS KYC is done on any provider they are on. Same rule as the backend. */
 export const aepsKycDone = (r: WithAepsStep | null | undefined) =>
-  ['twofa', 'ready'].includes(String(r?.icchhamatiAeps?.step));
+  (usesAepsProvider(r, 'icchhamati') && icchhamatiDone(r)) || paysprintDone(r);
 
-/** Where the retailer stands, for following up. A retailer never seen on Icchhamati has not started. */
-export const aepsStepLabel = (r: WithAepsStep | null | undefined) =>
-  AEPS_STEP_LABELS[String(r?.icchhamatiAeps?.step)] || AEPS_STEP_LABELS.register;
+/** Where the retailer stands, for following up. A retailer never seen on a provider has not started. */
+export const aepsStepLabel = (r: WithAepsStep | null | undefined) => {
+  if (aepsKycDone(r)) return AEPS_STEP_LABELS.ready;
+  if (!usesAepsProvider(r, 'icchhamati')) return 'PaySprint onboarding pending';
+  return AEPS_STEP_LABELS[String(r?.icchhamatiAeps?.step)] || AEPS_STEP_LABELS.register;
+};

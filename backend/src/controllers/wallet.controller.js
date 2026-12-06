@@ -7,6 +7,8 @@ import bcrypt from 'bcrypt';
 import Otp from '../models/otp.model.js';
 import { transferBetweenWallets } from '../utils/wallet.util.js';
 import { checkWalletPin } from '../utils/walletPin.js';
+import { usesAepsProvider } from '../utils/services.js';
+import { ensurePaysprintWallet } from './paysprintWallet.controller.js';
 
 // Helper to initialize wallets if they don't exist
 const initializeWallets = async (userId, userModel) => {
@@ -43,6 +45,13 @@ export const getBalances = async (req, res) => {
     const { aepsWallet, mainWallet } = await initializeWallets(userId, userModel);
     const qrWallet = await QrWallet.findOne({ userId }).select('balance');
 
+    // A retailer the admin put on PaySprint also has the PaySprint AEPS wallet,
+    // reported apart: its money is PaySprint AEPS money only.
+    const paysprint =
+      req.user.role === 'retailer' && usesAepsProvider(req.user, 'paysprint')
+        ? { aepsBalance: (await ensurePaysprintWallet(userId)).balance }
+        : null;
+
     return res.status(200).json({
       success: true,
       data: {
@@ -50,6 +59,7 @@ export const getBalances = async (req, res) => {
         mainBalance: mainWallet.balance,
         qrBalance: qrWallet?.balance ?? 0,
         hasPin: !!aepsWallet.pin,
+        paysprint,
       },
     });
   } catch (error) {

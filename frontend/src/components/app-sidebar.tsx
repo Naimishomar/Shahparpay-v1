@@ -10,9 +10,11 @@ import {
 } from "lucide-react"
 import logo from "../assets/logo.png"
 import { useAuth } from "../context/AuthContext"
-import { isServiceEnabled, type ServiceKey } from "../lib/services"
+import { isServiceEnabled, usesAepsProvider, type ServiceKey } from "../lib/services"
 
-type NavItem = { name: string; url: string; icon: LucideIcon; service?: ServiceKey };
+// icchhamati: runs on the Icchhamati outlet, so hidden from a PaySprint-only retailer.
+// paysprint: only for a retailer on PaySprint.
+type NavItem = { name: string; url: string; icon: LucideIcon; service?: ServiceKey; icchhamati?: boolean; paysprint?: boolean };
 type NavGroup = { label?: string; items: NavItem[]; collapsible?: boolean };
 
 /** The retailer's pages, grouped by task. Support Center is pinned to the bottom instead. */
@@ -22,7 +24,8 @@ const retailerGroups: NavGroup[] = [
     label: "Banking",
     items: [
       { name: "AEPS", url: "/aeps", service: "aeps", icon: Fingerprint },
-      { name: "UPI Cash Withdrawal", url: "/upi-cash-withdrawal", service: "aeps", icon: QrCode },
+      { name: "UPI Cash Withdrawal", url: "/upi-cash-withdrawal", service: "aeps", icon: QrCode, icchhamati: true },
+      { name: "PaySprint Wallet", url: "/aeps/paysprint-wallet", service: "aeps", icon: Wallet, paysprint: true },
       { name: "Micro ATM", url: "/matm", service: "matm", icon: CreditCard },
       { name: "DMT", url: "/dmt", service: "dmt", icon: Send },
       { name: "Trade Wallet Settlement", url: "/aeps-settlement", icon: Landmark },
@@ -112,12 +115,12 @@ const distributorGroups: NavGroup[] = [
   { label: "Account", items: [{ name: "My Profile", url: "/distributor/profile", icon: UserCircle }] },
 ]
 
-type NavUser = Parameters<typeof isServiceEnabled>[0];
+type NavUser = { role?: string; disabledServices?: string[]; aepsProvider?: string } | null | undefined;
 
 const groupsFor = (user: NavUser): NavGroup[] => {
   const groups = user?.role === 'admin' ? adminGroups : user?.role === 'distributor' ? distributorGroups : retailerGroups;
   return groups
-    .map((g) => ({ ...g, items: g.items.filter((i) => isServiceEnabled(user, i.service)) }))
+    .map((g) => ({ ...g, items: g.items.filter((i) => isServiceEnabled(user, i.service) && (!i.icchhamati || usesAepsProvider(user, 'icchhamati')) && (!i.paysprint || usesAepsProvider(user, 'paysprint'))) }))
     .filter((g) => g.items.length > 0);
 };
 

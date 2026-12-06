@@ -259,14 +259,15 @@ export const updateRetailerServices = async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id))
       return res.status(400).json({ success: false, message: 'Invalid retailer id' });
 
-    const update = parseServicesUpdate(req.body);
+    // The AEPS provider is the admin's call; a distributor only switches services.
+    const update = parseServicesUpdate({ disabledServices: req.body?.disabledServices });
     if (update.error) return res.status(400).json({ success: false, message: update.error });
 
     const retailer = await Retailer.findOneAndUpdate(
       { _id: req.params.id, distributorId: req.user.id },
       { $set: update.set },
       { new: true }
-    ).select('_id name disabledServices');
+    ).select('_id name disabledServices aepsProvider');
     if (!retailer) return res.status(404).json({ success: false, message: 'Retailer not found' });
     logActivity({
       req,
