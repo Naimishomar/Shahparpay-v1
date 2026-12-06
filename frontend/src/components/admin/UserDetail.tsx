@@ -14,7 +14,7 @@ import { ALERT_ERROR } from '../landing/ui';
 type Detail = {
     role: 'retailer' | 'distributor';
     user: any;
-    wallets: { main: number; aeps: number; paysprint?: { aeps: number } | null };
+    wallets: { main: number; aeps: number; paysprint?: { aeps: number; main: number } | null };
     stats: { count: number; success: number; failed: number; volume: number; earned: number; lastTxnAt: string | null };
     recentTransactions: any[];
     activity: Activity[];
@@ -216,6 +216,7 @@ const UserDetail = ({
         { label: 'Trade wallet', value: inr.format(data.wallets.aeps) },
         ...(data.wallets.paysprint ? [
             { label: 'PaySprint AEPS', value: inr.format(data.wallets.paysprint.aeps) },
+            { label: 'PaySprint Main', value: inr.format(data.wallets.paysprint.main) },
         ] : []),
         { label: isRetailer ? 'Lifetime volume' : 'Network volume', value: inrShort(data.stats.volume), hint: `${data.stats.count.toLocaleString('en-IN')} txns`, onClick: () => onOpenTransactions(txnFilter) },
         { label: 'Commission earned', value: inr.format(data.stats.earned) },

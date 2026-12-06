@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
-import { Building2, FileUp, Landmark, Plus, RefreshCw, SearchCheck, Send, Trash2, Wallet } from 'lucide-react';
+import { ArrowRight, Building2, FileUp, Landmark, Plus, RefreshCw, SearchCheck, Send, Trash2, Wallet } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { txnRef } from '@/lib/txnRef';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 /**
- * The retailer's PaySprint AEPS wallet, kept apart from Utility / Trade:
- * its balance and settlement to the bank over PaySprint payout.
+ * The retailer's PaySprint AEPS and Main wallets, kept apart from Utility /
+ * Trade: move PaySprint AEPS to PaySprint Main (what pays PaySprint's charges)
+ * and settle PaySprint AEPS to the bank over PaySprint payout.
  * Backend: /api/aeps/paysprint-wallet.
  */
 
@@ -29,7 +30,9 @@ const STATUS_TONE: Record<string, string> = {
 const PaysprintWallet = () => {
     const { token } = useAuth();
     const headers = { headers: { Authorization: `Bearer ${token}` } };
-    const [balance, setBalance] = useState({ aepsBalance: 0 });
+    const [balance, setBalance] = useState({ aepsBalance: 0, mainBalance: 0 });
+    const [historyKind, setHistoryKind] = useState<'settlement' | 'transfer'>('settlement');
+    const [transfer, setTransfer] = useState({ amount: '', pin: '' });
     const [banks, setBanks] = useState<any[]>([]);
     const [config, setConfig] = useState<any>(null);
     const [history, setHistory] = useState<any[]>([]);
@@ -46,8 +49,8 @@ const PaysprintWallet = () => {
     const loadBanks = useCallback(() => axios.get(`${API}/banks`, headers).then((r) => r.data.success && setBanks(r.data.data || [])).catch(() => {}),
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [token]);
-    const loadHistory = useCallback(() =>
-        axios.get(`${API}/history`, headers).then((r) => r.data.success && setHistory(r.data.data || [])).catch(() => {}),
+    const loadHistory = useCallback((kind: 'settlement' | 'transfer') =>
+        axios.get(`${API}/history?kind=${kind}`, headers).then((r) => r.data.success && setHistory(r.data.data || [])).catch(() => {}),
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [token]);
 
@@ -57,17 +60,32 @@ const PaysprintWallet = () => {
         axios.get(`${API}/settle/config`, headers).then((r) => r.data.success && setConfig(r.data.data)).catch(() => {});
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [token]);
-    useEffect(() => { loadHistory(); }, [loadHistory]);
+    useEffect(() => { loadHistory(historyKind); }, [historyKind, loadHistory]);
 
     const refreshAll = () => {
         loadBalance();
-        loadHistory();
+        loadHistory(historyKind);
         window.dispatchEvent(new Event('wallet-updated'));
     };
 
     const run = async (key: string, fn: () => Promise<void>) => {
         setBusy(key);
         try { await fn(); } finally { setBusy(null); }
+    };
+
+    const doTransfer = (e: FormEvent) => {
+        e.preventDefault();
+        run('transfer', async () => {
+            try {
+                const r = await axios.post(`${API}/transfer`, { amount: Number(transfer.amount), pin: transfer.pin }, headers);
+                toast.success(r.data.message);
+                setTransfer({ amount: '', pin: '' });
+            } catch (err: any) {
+                const d = err?.response?.data;
+                if (d?.pending) toast.warning(d.message); else toast.error(errorOf(err, 'Transfer failed'));
+            }
+            refreshAll();
+        });
     };
 
     const doSettle = (e: FormEvent) => {
@@ -139,17 +157,34 @@ const PaysprintWallet = () => {
                     <div className="icon-chip rounded-2xl p-3"><Wallet className="h-6 w-6" /></div>
                     <div>
                         <h1 className="text-2xl font-bold tracking-tight">PaySprint Wallet</h1>
-                        <p className="text-sm text-muted-foreground">Only PaySprint AEPS money. Your Utility and Trade wallets are separate and are not used here.</p>
+                        <p className="text-sm text-muted-foreground">Only for PaySprint. Your Utility and Trade wallets are separate and are never used here.</p>
                     </div>
                 </div>
-                <div className="tint-sky mt-5 rounded-2xl p-4 sm:max-w-sm">
-                    <p className="text-xs font-semibold uppercase tracking-wider opacity-70">PaySprint AEPS</p>
-                    <p className="mt-1 text-2xl font-bold tabular-nums">{inr(balance.aepsBalance)}</p>
-                    <p className="mt-1 text-xs opacity-70">Withdrawals and Aadhaar Pay land here; PaySprint cash deposits are paid from it.</p>
+                <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                    <div className="tint-sky rounded-2xl p-4">
+                        <p className="text-xs font-semibold uppercase tracking-wider opacity-70">PaySprint AEPS</p>
+                        <p className="mt-1 text-2xl font-bold tabular-nums">{inr(balance.aepsBalance)}</p>
+                        <p className="mt-1 text-xs opacity-70">Withdrawals and Aadhaar Pay land here; PaySprint cash deposits are paid from it.</p>
+                    </div>
+                    <div className="tint-peach rounded-2xl p-4">
+                        <p className="text-xs font-semibold uppercase tracking-wider opacity-70">PaySprint Main</p>
+                        <p className="mt-1 text-2xl font-bold tabular-nums">{inr(balance.mainBalance)}</p>
+                        <p className="mt-1 text-xs opacity-70">Pays PaySprint charges (onboarding, daily 2FA login).</p>
+                    </div>
                 </div>
             </section>
 
-            <div className="grid gap-6">
+            <div className="grid gap-6 lg:grid-cols-2">
+                <form onSubmit={doTransfer} className={CARD}>
+                    <h2 className="flex items-center gap-2 text-lg font-semibold">PaySprint AEPS <ArrowRight className="h-4 w-4" /> PaySprint Main</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">Done through PaySprint. The only way to fill PaySprint Main.</p>
+                    <div className="mt-4 grid gap-3">
+                        <input className={INPUT} type="number" min="1" step="0.01" placeholder="Amount" value={transfer.amount} onChange={(e) => setTransfer({ ...transfer, amount: e.target.value })} required />
+                        <input className={INPUT} type="password" inputMode="numeric" maxLength={4} placeholder="Wallet PIN" value={transfer.pin} onChange={(e) => setTransfer({ ...transfer, pin: e.target.value.replace(/\D/g, '') })} required />
+                        <button className={BUTTON} disabled={busy !== null}>{busy === 'transfer' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />} Move to Main</button>
+                    </div>
+                </form>
+
                 <form onSubmit={doSettle} className={CARD}>
                     <h2 className="flex items-center gap-2 text-lg font-semibold"><Landmark className="h-5 w-5" /> Settle to bank</h2>
                     <p className="mt-1 text-sm text-muted-foreground">
@@ -232,11 +267,18 @@ const PaysprintWallet = () => {
 
             <section className={CARD}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-lg font-semibold">Settlement history</h2>
+                    <h2 className="text-lg font-semibold">History</h2>
+                    <div className="inline-flex rounded-xl border p-1">
+                        {(['settlement', 'transfer'] as const).map((k) => (
+                            <button key={k} type="button" onClick={() => setHistoryKind(k)} className={`rounded-lg px-3 py-1 text-xs font-semibold ${historyKind === k ? 'btn-primary' : 'text-muted-foreground'}`}>
+                                {k === 'settlement' ? 'Settlements' : 'AEPS → Main'}
+                            </button>
+                        ))}
+                    </div>
                 </div>
                 <div className="mt-4 overflow-x-auto">
                     <table className="w-full text-sm">
-                        <thead><tr className="text-left text-xs text-muted-foreground"><th className="py-2 pr-3">Date</th><th className="py-2 pr-3">Reference</th><th className="py-2 pr-3">Account</th><th className="py-2 pr-3 text-right">Amount</th><th className="py-2 pr-3">Status</th><th /></tr></thead>
+                        <thead><tr className="text-left text-xs text-muted-foreground"><th className="py-2 pr-3">Date</th><th className="py-2 pr-3">Reference</th><th className="py-2 pr-3">{historyKind === 'settlement' ? 'Account' : 'Note'}</th><th className="py-2 pr-3 text-right">Amount</th><th className="py-2 pr-3">Status</th><th /></tr></thead>
                         <tbody>
                             {history.length === 0 && <tr><td colSpan={6} className="py-4 text-muted-foreground">Nothing yet.</td></tr>}
                             {history.map((t) => {
@@ -245,10 +287,10 @@ const PaysprintWallet = () => {
                                     <tr key={t._id} className="border-t">
                                         <td className="py-2 pr-3 whitespace-nowrap">{new Date(t.createdAt).toLocaleString('en-IN')}</td>
                                         <td className="py-2 pr-3 font-mono text-xs">{txnRef(t)}</td>
-                                        <td className="py-2 pr-3">{`${t.metadata?.bankName || ''} ${t.metadata?.bankAccount || ''}`}</td>
+                                        <td className="py-2 pr-3">{historyKind === 'settlement' ? `${t.metadata?.bankName || ''} ${t.metadata?.bankAccount || ''}` : t.metadata?.apiMessage || 'PaySprint AEPS → Main'}</td>
                                         <td className="py-2 pr-3 text-right tabular-nums">{inr(t.amount)}</td>
                                         <td className={`py-2 pr-3 ${STATUS_TONE[t.status] || 'text-amber-600'}`}>{t.status}</td>
-                                        <td className="py-2">{open && <button type="button" onClick={() => checkSettlement(t.transactionId)} disabled={busy !== null} className={QUIET}>Check</button>}</td>
+                                        <td className="py-2">{open && historyKind === 'settlement' && <button type="button" onClick={() => checkSettlement(t.transactionId)} disabled={busy !== null} className={QUIET}>Check</button>}</td>
                                     </tr>
                                 );
                             })}

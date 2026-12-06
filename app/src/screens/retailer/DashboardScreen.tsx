@@ -178,9 +178,12 @@ export const DashboardScreen: React.FC = () => {
   const wallets: { key: string; icon: string; label: string; amount?: number; route?: string }[] = [
     { key: 'aeps', icon: 'wallet-outline', label: 'Trade Wallet', amount: b?.aepsBalance },
     { key: 'main', icon: 'wallet-outline', label: 'Utility Wallet', amount: b?.mainBalance },
-    // PaySprint's AEPS wallet, only when the admin put the retailer on PaySprint; never mixed with the two above.
+    // PaySprint's own pair, only when the admin put the retailer on PaySprint; never mixed with the two above.
     ...(b?.paysprint
-      ? [{ key: 'psAeps', icon: 'wallet-outline', label: 'PaySprint AEPS Wallet', amount: b.paysprint.aepsBalance, route: 'PaysprintWallet' }]
+      ? [
+          { key: 'psAeps', icon: 'wallet-outline', label: 'PaySprint AEPS Wallet', amount: b.paysprint.aepsBalance, route: 'PaysprintWallet' },
+          { key: 'psMain', icon: 'wallet-outline', label: 'PaySprint Main Wallet', amount: b.paysprint.mainBalance, route: 'PaysprintWallet' },
+        ]
       : []),
   ];
   const quickActions = QUICK_ACTIONS.filter((a) => isRouteEnabled(user, a.route));

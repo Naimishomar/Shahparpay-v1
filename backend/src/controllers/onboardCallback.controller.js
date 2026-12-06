@@ -1,7 +1,7 @@
 import jwt from 'jsonwebtoken';
 import Retailer from '../models/users/retailer.model.js';
 import Transaction from '../models/transaction.model.js';
-import MainWallet from '../models/mainWallet.model.js';
+import { PaysprintMainWallet } from '../models/paysprintWallet.model.js';
 import { generatePaySprintToken } from '../utils/paysprint.util.js';
 import { paysprintCallback as leadPaysprintCallback } from './lead.controller.js';
 import { hasCallbackKey } from '../utils/callbackKey.js';
@@ -68,7 +68,7 @@ export const onboardTransactionCallback = async (req, res) => {
         type: 'MERCHANT_ONBOARDING_CHARGE',
         amount: charge,
         status: 'PROCESSING',
-        metadata: { requestId, partnerId: param.partner_id, merchantId, chargedFor: 'paysprint', walletType: 'MAIN' },
+        metadata: { requestId, partnerId: param.partner_id, merchantId, provider: 'paysprint', walletType: 'PS_MAIN' },
       });
     } catch (error) {
       // Duplicate transactionId means PaySprint is retrying a callback we
@@ -80,9 +80,8 @@ export const onboardTransactionCallback = async (req, res) => {
     // Debited straight against the wallet rather than through
     // updateWalletAtomically, which would log a second transaction row and
     // double-count the charge in every report that sums by type.
-    // A service charge, paid from Utility like every other; the PaySprint AEPS
-    // wallet holds only AEPS money.
-    const debited = await MainWallet.findOneAndUpdate(
+    // PaySprint's charge, from the PaySprint Main wallet: never Utility.
+    const debited = await PaysprintMainWallet.findOneAndUpdate(
       { userId: retailer._id, balance: { $gte: charge } },
       { $inc: { balance: -charge } },
       { returnDocument: 'after' }
@@ -90,7 +89,7 @@ export const onboardTransactionCallback = async (req, res) => {
 
     if (!debited) {
       ledger.status = 'FAILED';
-      ledger.metadata = { ...ledger.metadata, error: 'Insufficient Utility wallet balance' };
+      ledger.metadata = { ...ledger.metadata, error: 'Insufficient PaySprint Main wallet balance' };
       await ledger.save();
       console.error(`[Onboard Callback] ₹${charge} charge failed for ${merchantId}: no balance`);
       return ack(res, 400, 'Insufficient balance for the onboarding charge');

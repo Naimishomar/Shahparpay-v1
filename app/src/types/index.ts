@@ -69,8 +69,8 @@ export interface WalletBalances {
   aepsBalance: number;
   mainBalance: number;
   adminBalance: number;
-  /** The PaySprint AEPS wallet; null unless the retailer is on PaySprint. */
-  paysprint?: { aepsBalance: number } | null;
+  /** PaySprint's AEPS / Main wallets; null unless the retailer is on PaySprint. */
+  paysprint?: { aepsBalance: number; mainBalance: number } | null;
 }
 
 export interface DashboardStats {

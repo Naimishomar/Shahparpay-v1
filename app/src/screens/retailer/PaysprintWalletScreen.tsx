@@ -9,9 +9,10 @@ import { pickImage } from '@/services/imagePicker';
 import api from '@/services/api';
 
 /**
- * The retailer's PaySprint AEPS wallet, mirroring
- * frontend/src/pages/PaysprintWallet.tsx: its balance and settlement to the
- * bank over PaySprint payout. Never touches the Utility / Trade wallets.
+ * The retailer's PaySprint AEPS / Main wallets, mirroring
+ * frontend/src/pages/PaysprintWallet.tsx: move PaySprint AEPS -> PaySprint Main
+ * (what pays PaySprint's charges) and settle PaySprint AEPS to the bank over
+ * PaySprint payout. Never touches the Utility / Trade wallets.
  */
 
 type Note = { tone: 'error' | 'success' | 'warning' | 'info'; message: string } | null;
@@ -23,10 +24,12 @@ export const PaysprintWalletScreen: React.FC = () => {
   const balance = useAsync<any>(async () => (await api.psWalletBalance())?.data ?? null, []);
   const banks = useAsync<any[]>(async () => (await api.psBanks())?.data ?? [], []);
   const config = useAsync<any>(async () => (await api.psSettleConfig())?.data ?? null, []);
-  const history = useAsync<any[]>(async () => (await api.psWalletHistory())?.data ?? [], []);
+  const [kind, setKind] = useState<'settlement' | 'transfer'>('settlement');
+  const history = useAsync<any[]>(async () => (await api.psWalletHistory(kind))?.data ?? [], [kind]);
 
   const [note, setNote] = useState<Note>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [transfer, setTransfer] = useState({ amount: '', pin: '' });
   const [settle, setSettle] = useState({ bankId: '', amount: '', pin: '', mode: 'IMPS' });
   const [adding, setAdding] = useState(false);
   const [bankForm, setBankForm] = useState({ accountNumber: '', ifscCode: '', bankName: '', accountHolderName: '' });
@@ -61,15 +64,37 @@ export const PaysprintWalletScreen: React.FC = () => {
       error={balance.error}
       onRetry={balance.reload}
     >
-      <Text style={styles.hint}>Only PaySprint AEPS money: withdrawals and Aadhaar Pay land here, PaySprint cash deposits are paid from it. Your Utility and Trade wallets are separate.</Text>
+      <Text style={styles.hint}>Only for PaySprint. Your Utility and Trade wallets are separate and are never used here.</Text>
       <View style={styles.tiles}>
         <View style={styles.tile}>
           <Text style={styles.tileLabel}>PaySprint AEPS</Text>
           <Text style={styles.tileValue}>{money(balance.data?.aepsBalance)}</Text>
         </View>
+        <View style={styles.tile}>
+          <Text style={styles.tileLabel}>PaySprint Main</Text>
+          <Text style={styles.tileValue}>{money(balance.data?.mainBalance)}</Text>
+        </View>
       </View>
 
       {!!note && <Banner tone={note.tone} message={note.message} />}
+
+      <SectionTitle>PaySprint AEPS → Main</SectionTitle>
+      <Text style={styles.hint}>The only way to fill PaySprint Main, which pays PaySprint's charges.</Text>
+      <Input label="Amount" keyboardType="decimal-pad" value={transfer.amount} onChangeText={(v) => setTransfer({ ...transfer, amount: v })} />
+      <Input label="Wallet PIN" keyboardType="number-pad" secureTextEntry maxLength={4} value={transfer.pin} onChangeText={(v) => setTransfer({ ...transfer, pin: v.replace(/\D/g, '') })} />
+      <Button
+        loading={busy === 'transfer'}
+        disabled={busy !== null || !(Number(transfer.amount) > 0) || transfer.pin.length !== 4}
+        onPress={() =>
+          run('transfer', async () => {
+            const res = await api.psWalletTransfer(Number(transfer.amount), transfer.pin);
+            if (res?.success) setTransfer({ amount: '', pin: '' });
+            return res;
+          })
+        }
+      >
+        Move to Main
+      </Button>
 
       <SectionTitle>Settle to bank</SectionTitle>
       <Text style={styles.hint}>
@@ -175,7 +200,8 @@ export const PaysprintWalletScreen: React.FC = () => {
         ))
       )}
 
-      <SectionTitle>Settlement history</SectionTitle>
+      <SectionTitle>History</SectionTitle>
+      <Segmented scroll={false} options={[{ key: 'settlement', label: 'Settlements' }, { key: 'transfer', label: 'AEPS → Main' }]} value={kind} onChange={setKind} />
       {(history.data ?? []).length === 0 ? (
         <EmptyState icon="history" title="Nothing yet" />
       ) : (
@@ -184,7 +210,7 @@ export const PaysprintWalletScreen: React.FC = () => {
           return (
             <View key={txn._id}>
               <Row label={dateTime(txn.createdAt)} value={`${money(txn.amount)} · ${txn.status}`} last={i === all.length - 1 && !open} />
-              {open && (
+              {open && kind === 'settlement' && (
                 <Button size="sm" variant="outline" disabled={busy !== null} onPress={() => run(`chk:${txn._id}`, () => api.psSettleStatus(txn.transactionId))}>
                   Check status
                 </Button>

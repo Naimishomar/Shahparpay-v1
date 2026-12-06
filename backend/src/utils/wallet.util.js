@@ -3,7 +3,7 @@ import axios from 'axios';
 import MainWallet from '../models/mainWallet.model.js';
 import AepsWallet from '../models/aepsWallet.model.js';
 import QrWallet from '../models/qrWallet.model.js';
-import { PaysprintAepsWallet } from '../models/paysprintWallet.model.js';
+import { PaysprintAepsWallet, PaysprintMainWallet } from '../models/paysprintWallet.model.js';
 import AdminWallet from '../models/adminWallet.model.js';
 import Admin from '../models/users/admin.model.js';
 import Retailer from '../models/users/retailer.model.js';
@@ -351,11 +351,12 @@ export const WALLET_NAMES = {
   AEPS: 'Trade Wallet',
   QR: 'QR Wallet',
   PS_AEPS: 'PaySprint AEPS Wallet',
+  PS_MAIN: 'PaySprint Main Wallet',
 };
 
 /**
- * walletType -> model. MAIN/AEPS are Utility/Trade; PS_AEPS is PaySprint's
- * own AEPS wallet. Unknown types are refused rather than defaulted, so a typo
+ * walletType -> model. MAIN/AEPS are Icchhamati's Utility/Trade; PS_AEPS and
+ * PS_MAIN are PaySprint's own pair. Unknown types are refused rather than defaulted, so a typo
  * can never move money into the wrong provider's wallet.
  */
 export const WALLET_MODELS = {
@@ -363,6 +364,7 @@ export const WALLET_MODELS = {
   AEPS: AepsWallet,
   QR: QrWallet,
   PS_AEPS: PaysprintAepsWallet,
+  PS_MAIN: PaysprintMainWallet,
 };
 export const walletModelOf = (walletType) => {
   const model = WALLET_MODELS[walletType];

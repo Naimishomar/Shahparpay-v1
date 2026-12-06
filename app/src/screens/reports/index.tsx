@@ -674,16 +674,19 @@ export const WalletLedgerReport: React.FC = () => {
   const [wallet, setWallet] = useState('ALL');
   const [txnType, setTxnType] = useState('ALL');
   const [balances, setBalances] = useState({ main: 0, aeps: 0 });
-  // A PaySprint retailer reads the PaySprint AEPS ledger apart from Trade / Utility.
+  // A PaySprint retailer reads the PaySprint AEPS / Main ledger apart from Trade / Utility.
   const { user } = useAuth();
   const onPaysprint = usesAepsProvider(user, 'paysprint');
   const [provider, setProvider] = useState<'icchhamati' | 'paysprint'>('icchhamati');
   const ps = provider === 'paysprint';
+  const wallets = ps
+    ? [{ key: 'ALL', label: 'All Wallets' }, { key: 'AEPS', label: 'PaySprint AEPS' }, { key: 'MAIN', label: 'PaySprint Main' }]
+    : WALLETS;
   return (
     <TransactionReport
       fetcher={async (range) => {
         const res = await api.getWalletLedger({
-          ...(wallet !== 'ALL' && !ps ? { wallet } : {}),
+          ...(wallet !== 'ALL' ? { wallet } : {}),
           ...(ps ? { provider: 'paysprint' } : {}),
           ...(range.startDate ? { startDate: range.startDate } : {}),
           ...(range.endDate ? { endDate: range.endDate } : {}),
@@ -703,7 +706,7 @@ export const WalletLedgerReport: React.FC = () => {
           {onPaysprint && (
             <FilterGroup label="Provider">
               <Segmented
-                options={[{ key: 'icchhamati', label: 'Trade & Utility' }, { key: 'paysprint', label: 'PaySprint AEPS' }]}
+                options={[{ key: 'icchhamati', label: 'Trade & Utility' }, { key: 'paysprint', label: 'PaySprint' }]}
                 value={provider}
                 onChange={(next) => {
                   setProvider(next as 'icchhamati' | 'paysprint');
@@ -712,11 +715,9 @@ export const WalletLedgerReport: React.FC = () => {
               />
             </FilterGroup>
           )}
-          {!ps && (
-            <FilterGroup label="Wallet">
-              <Segmented options={WALLETS} value={wallet} onChange={setWallet} />
-            </FilterGroup>
-          )}
+          <FilterGroup label="Wallet">
+            <Segmented options={wallets} value={wallet} onChange={setWallet} />
+          </FilterGroup>
           <FilterGroup label="Txn Type">
             <Segmented
               options={[
@@ -731,7 +732,7 @@ export const WalletLedgerReport: React.FC = () => {
       )}
       summary={(rows) => [
         { label: ps ? 'PaySprint AEPS' : 'Trade', value: `₹${fmt(balances.aeps)}` },
-        ...(ps ? [] : [{ label: 'Utility', value: `₹${fmt(balances.main)}` }]),
+        { label: ps ? 'PaySprint Main' : 'Utility', value: `₹${fmt(balances.main)}` },
         ...(rows.length ? ledgerTiles(ledgerTotals(rows)) : []),
       ]}
       searchFields={(i) => [i?.UTR, i?.NARRATION, i?.REASON, i?.TXNTYPE].filter(Boolean).join(' ')}

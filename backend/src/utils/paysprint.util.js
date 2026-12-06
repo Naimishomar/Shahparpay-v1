@@ -661,6 +661,47 @@ export const getWebOnboardingUrl = async (merchantData) => {
   }
 };
 
+/**
+ * PaySprint's AEPS -> Main wallet transfer for one merchant.
+ * Returns { status: 'SUCCESS' | 'FAILED' | 'PENDING', message, data }. Only an
+ * explicit refusal is FAILED; a network error or a non-JSON page may still have
+ * moved the money at PaySprint, so it is PENDING for an admin to check.
+ */
+export const transferAepsToMainWalletApi = async (merchantcode, amount, referenceid) => {
+  const baseUrl = process.env.PAYSPRINT_BASE_URL || 'https://api.paysprint.in/api/v1';
+  let response;
+  try {
+    response = await fetch(`${baseUrl}/wallettransfer/mainwallet/initiate`, {
+      method: 'POST',
+      headers: {
+        Token: generatePaySprintToken(),
+        Authorisedkey: process.env.PAYSPRINT_AUTHORISED_KEY,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ merchant_code: merchantcode, amount: String(amount), referenceid }),
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch (error) {
+    console.error('PaySprint wallet transfer error:', error.message);
+    return { status: 'PENDING', message: 'PaySprint did not answer. The transfer is being checked.' };
+  }
+  const text = await response.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    console.error('Non-JSON response from PaySprint wallet transfer:', text.substring(0, 200));
+    return { status: 'PENDING', message: 'PaySprint did not answer clearly. The transfer is being checked.' };
+  }
+  if (data.status === true || data.response_code === 1) {
+    return { status: 'SUCCESS', message: data.message || 'Fund transfer successful', data };
+  }
+  if (data.status === false || data.response_code === 0) {
+    return { status: 'FAILED', message: data.message || 'PaySprint wallet transfer failed.', data };
+  }
+  return { status: 'PENDING', message: data.message || 'The transfer is being checked.', data };
+};
+
 export const fetchMainBalance = async (merchantcode) => {
   try {
     const baseUrl = process.env.PAYSPRINT_BASE_URL || 'https://api.paysprint.in/api/v1';

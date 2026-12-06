@@ -522,8 +522,12 @@ class ApiService {
   }
 
 
-  async psWalletHistory() {
-    return this.envelope(this.get(API_ENDPOINTS.psWallet.history));
+  async psWalletTransfer(amount: number, pin: string) {
+    return this.envelope(this.post(API_ENDPOINTS.psWallet.transfer, { amount, pin }));
+  }
+
+  async psWalletHistory(kind: 'settlement' | 'transfer') {
+    return this.envelope(this.get(API_ENDPOINTS.psWallet.history, { kind }));
   }
 
   async psBanks() {
