@@ -4,7 +4,6 @@ import Distributor from '../models/users/distributor.model.js';
 import { uploadOnR2 } from '../utils/r2.js';
 import { updateWalletAtomically } from '../utils/wallet.util.js';
 import { logActivity } from '../utils/activity.js';
-import { usesAepsProvider } from '../utils/services.js';
 
 // ======================= RETAILER -> DISTRIBUTOR =======================
 
@@ -142,12 +141,9 @@ export const updateFundRequestStatus = async (req, res) => {
         });
         deducted = true;
 
-        // 2. Credit the retailer: Icchhamati retailers' Trade (AEPS) wallet, as
-        // Icchhamati books it; a PaySprint retailer's Main wallet, which pays
-        // their PAN, TaxSuite and PaySprint charges.
-        const payee = await Retailer.findById(fundRequest.retailerId).select('aepsProvider').lean();
-        const creditWallet = usesAepsProvider(payee, 'paysprint') ? 'MAIN' : 'AEPS';
-        await updateWalletAtomically(fundRequest.retailerId, creditWallet, fundRequest.amount, {
+        // 2. Credit the retailer's Utility wallet (called Main on PaySprint):
+        // a bank-deposit fund request tops up what pays for services.
+        await updateWalletAtomically(fundRequest.retailerId, 'MAIN', fundRequest.amount, {
           transactionId: `${transactionId}_CRED`,
           userId: fundRequest.retailerId,
           type: 'FUND_REQUEST',

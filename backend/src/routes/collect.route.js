@@ -1,6 +1,5 @@
 import express from 'express';
 import {
-  createOrder,
   verifyOrder,
   paymentReturn,
   getCollectionHistory,
@@ -20,11 +19,11 @@ router.all('/return/:ref', rateLimit({ windowMs: 60 * 1000, max: 20 }), paymentR
 router.use(authMiddlewares);
 router.use(requireService('collect'));
 
-router.post('/order', createOrder);
 router.post('/verify', verifyOrder);
 router.get('/history', getCollectionHistory);
-// Counter QR/UPI is withdrawn: Icchhamati's charge on it is too high. Payment
-// links stay. The QR webhook still credits a QR printed before this.
+// No new payment links: Fund Request takes bank deposits only. Links already
+// sent still settle (the return URL, Check and the reconciliation cron), and
+// the QR webhook still credits a QR printed before counter QR was withdrawn.
 // router.get('/qr', getQr);
 // router.post('/qr', generateQr);
 

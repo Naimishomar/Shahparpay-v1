@@ -52,11 +52,6 @@ const BiometricSupport = page(() => import("./pages/BiometricSupport"))
 const TxnReport = page(() => import("./pages/TxnReport"))
 const LeadGenerationReport = page(() => import("./pages/LeadGenerationReport"))
 
-const CollectRedirect = () => {
-  const params = new URLSearchParams(useLocation().search)
-  params.set('tab', 'online')
-  return <Navigate to={`/fund-request?${params}`} replace/>
-}
 const WalletLedger = page(() => import("./pages/WalletLedger"))
 const LeadGeneration = page(() => import("./pages/LeadGeneration"))
 const PanCard = page(() => import("./pages/PanCard"))
@@ -188,8 +183,8 @@ function App() {
         <Route path="/dmt" element={<ServiceGate service="dmt"><DMT/></ServiceGate>}/>
         <Route path="/recharge" element={<ServiceGate service="recharge"><Recharge/></ServiceGate>}/>
         <Route path="/bbps" element={<ServiceGate service="bbps"><BBPS/></ServiceGate>}/>
-        {/* Collect Payments now lives in Fund Request; old links (and gateway returns) land there. */}
-        <Route path="/payments/collect" element={<CollectRedirect/>}/>
+        {/* Payment links are withdrawn; old bookmarks land on Fund Request (bank deposits). */}
+        <Route path="/payments/collect" element={<Navigate to="/fund-request" replace/>}/>
         <Route path="/lead-generation" element={<ServiceGate service="lead"><LeadGeneration/></ServiceGate>}/>
         <Route path="/pan" element={<ServiceGate service="pan"><PanCard/></ServiceGate>}/>
         <Route path="/itr" element={<ServiceGate service="itr"><ITR/></ServiceGate>}/>

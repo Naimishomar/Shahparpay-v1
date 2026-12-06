@@ -1,8 +1,6 @@
 import { useState, useEffect } from 'react';
-import { Send, Plus, X, FileText, Trash2, Landmark, Hash, Paperclip, Link2, Zap, UserCheck } from 'lucide-react';
-import { motion } from 'motion/react';
-import Collect from './Collect';
-import { isServiceEnabled } from '../lib/services';
+import { Send, Plus, X, FileText, Trash2, Landmark, Hash, Paperclip } from 'lucide-react';
+import { walletNames } from '../lib/services';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import { toast } from 'sonner';
@@ -22,13 +20,12 @@ const INPUT = 'w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm text
 
 const FundRequest = () => {
     const { token, user } = useAuth();
-    const canCollect = isServiceEnabled(user, 'collect');
+    // Bank deposits only; they credit the Utility wallet (Main on PaySprint).
+    const mainWallet = walletNames(user).main;
     const [requests, setRequests] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
     const [showAddModal, setShowAddModal] = useState(false);
     const [statusFilter, setStatusFilter] = useState('ALL');
-    // Which way of adding funds is open. The payment link first: it credits without waiting on anyone.
-    const [method, setMethod] = useState<'link' | 'bank'>(canCollect ? 'link' : 'bank');
     // The pending request the delete dialog is asking about.
     const [deleteId, setDeleteId] = useState<string | null>(null);
     const [deleting, setDeleting] = useState(false);
@@ -141,7 +138,7 @@ const FundRequest = () => {
                     <div className={`rounded-xl p-2.5 ${SILVER_TILE}`}><Landmark className="h-5 w-5" /></div>
                     <div>
                         <h2 className="text-lg font-semibold">Bank deposit request</h2>
-                        <p className="text-sm text-muted-foreground">Deposited money in the bank? Ask your distributor to add it to your Trade Wallet.</p>
+                        <p className="text-sm text-muted-foreground">Deposited money in the bank? Ask your distributor to add it to your {mainWallet}.</p>
                     </div>
                 </div>
                 <PrimaryCta onClick={() => setShowAddModal(true)} className="shrink-0 font-semibold lg:w-auto lg:px-6">
@@ -247,58 +244,16 @@ const FundRequest = () => {
                     <div>
                         <h1 className="text-2xl md:text-3xl font-bold tracking-tight"><TitleText text="Fund Request" /></h1>
                         <p className="text-sm text-muted-foreground">
-                            {canCollect ? 'Add funds by a bank deposit request or a payment link the customer pays online.' : 'Request Trade Wallet funds from your distributor against a bank deposit.'}
+                            {`Request ${mainWallet} funds from your distributor against a bank deposit.`}
                         </p>
                     </div>
                 </div>
             </section>
 
-            {/* Two ways to add funds: pick one, and only that one is shown below. */}
-            {canCollect && (
-                <div role="radiogroup" aria-label="How to add funds" className="grid gap-3 sm:grid-cols-2">
-                    {([
-                        { key: 'link', icon: Link2, title: 'Payment link', text: 'The customer pays online by UPI, card or netbanking.', tag: 'Instant', tagIcon: Zap },
-                        { key: 'bank', icon: Landmark, title: 'Bank deposit', text: 'You deposited money in the bank; your distributor adds it.', tag: 'Needs approval', tagIcon: UserCheck },
-                    ] as const).map(({ key, icon: Icon, title, text, tag, tagIcon: TagIcon }) => {
-                        const on = method === key;
-                        return (
-                            <button
-                                key={key}
-                                type="button"
-                                role="radio"
-                                aria-checked={on}
-                                onClick={() => setMethod(key)}
-                                className={`relative flex items-start gap-4 rounded-2xl border bg-card p-5 text-left shadow-sm transition-all active:scale-[0.99] ${on ? 'border-transparent' : 'hover:-translate-y-0.5 hover:shadow-md'}`}
-                            >
-                                {/* The ring slides to the chosen method. */}
-                                {on && <motion.span layoutId="fund-method" aria-hidden transition={{ type: 'spring', bounce: 0.18, duration: 0.45 }} className="absolute inset-0 rounded-2xl ring-2 ring-primary" />}
-                                <span className={`grid size-11 shrink-0 place-items-center rounded-xl ${on ? 'btn-primary' : SILVER_TILE}`}><Icon className="h-5 w-5" /></span>
-                                <span className="min-w-0 flex-1">
-                                    <span className="flex flex-wrap items-center gap-2">
-                                        <span className="text-base font-semibold">{title}</span>
-                                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ring-1 ${key === 'link' ? 'bg-emerald-500/10 text-emerald-700 ring-emerald-500/20 dark:text-emerald-400' : 'bg-amber-500/10 text-amber-700 ring-amber-500/20 dark:text-amber-400'}`}>
-                                            <TagIcon className="h-3 w-3" />{tag}
-                                        </span>
-                                    </span>
-                                    <span className="mt-1 block text-sm text-muted-foreground">{text}</span>
-                                </span>
-                                <span aria-hidden className={`mt-1 grid size-5 shrink-0 place-items-center rounded-full border-2 ${on ? 'border-primary' : 'border-muted-foreground/30'}`}>
-                                    {on && <span className="size-2.5 rounded-full bg-primary" />}
-                                </span>
-                            </button>
-                        );
-                    })}
-                </div>
-            )}
-
-            {method === 'link' && canCollect ? (
-                <Collect key="link" embedded />
-            ) : (
-                <div key="bank" className="flex flex-col gap-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                    {bankCard}
-                    {requestsList}
-                </div>
-            )}
+            <div className="flex flex-col gap-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
+                {bankCard}
+                {requestsList}
+            </div>
 
             {/* Add Fund Request Modal */}
             {showAddModal && (

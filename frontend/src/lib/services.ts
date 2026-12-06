@@ -9,7 +9,6 @@ export const SERVICES = [
     { key: 'payout', label: 'Direct Payout', hint: 'Pay any bank account' },
     { key: 'recharge', label: 'Recharge', hint: 'Mobile & DTH' },
     { key: 'bbps', label: 'BBPS', hint: 'Utility bill payments' },
-    { key: 'collect', label: 'Collect Payments', hint: 'Payment links' },
     { key: 'pan', label: 'PAN Card', hint: 'PSA & PAN applications' },
     { key: 'itr', label: 'TaxSuite Filing', hint: 'Income tax returns' },
     { key: 'lead', label: 'Lead Generation', hint: 'Loans & credit cards' },
