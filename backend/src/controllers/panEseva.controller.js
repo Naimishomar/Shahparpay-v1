@@ -169,6 +169,26 @@ export const applyPanService = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Retailer not found' });
     }
 
+    // Do not create or charge for a second application while the latest one is
+    // awaiting approval. A rejected/failed application can be submitted again.
+    const previousApplication = await Transaction.findOne({
+      userId: retailer._id,
+      type: 'PAN_SERVICE',
+    }).sort({ createdAt: -1 });
+    if (previousApplication) {
+      const previousStatus = `${previousApplication.status || ''} ${previousApplication.metadata?.eseva_status || ''}`.toUpperCase();
+      if (!/REJECT|FAIL|CANCEL/.test(previousStatus)) {
+        return res.status(409).json({
+          success: false,
+          message: previousApplication.metadata?.psa_id
+            ? 'Your PSA ID has already been issued. You do not need to submit PAN Service again.'
+            : 'Your PAN Service application is already submitted and under approval.',
+          application_number: previousApplication.metadata?.application_number || null,
+          status: previousApplication.metadata?.eseva_status || previousApplication.status,
+        });
+      }
+    }
+
     // Ensure the agent is present under these same partner credentials before
     // asking the PAN API to authorize it. Use the PAN entered for this
     // application so the upsert and service request cannot disagree.

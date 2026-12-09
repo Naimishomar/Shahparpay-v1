@@ -141,6 +141,14 @@ const EsevaPanTab: React.FC = () => {
     const [history, setHistory] = useState<any[]>([]);
     const [historyLoading, setHistoryLoading] = useState(true);
 
+    // A successful submit creates a transaction before eSevaTech assigns the
+    // PSA ID. Keep that application visible until it is rejected or approved.
+    const pendingServiceApplication = history.find((tx) => {
+        if (tx.type !== 'PAN_SERVICE' || tx.metadata?.psa_id) return false;
+        const status = `${tx.status || ''} ${tx.metadata?.eseva_status || ''}`.toUpperCase();
+        return !/REJECT|FAIL|CANCEL/.test(status);
+    });
+
     const [states, setStates] = useState<{ id: string; name: string }[]>([]);
     const [districts, setDistricts] = useState<{ id: string; name: string }[]>([]);
 
@@ -237,6 +245,7 @@ const EsevaPanTab: React.FC = () => {
     const handleApplyService = async (e: React.FormEvent) => {
         e.preventDefault();
         if (hasPsaId) return toast.error("Your PSA ID is already generated. No need to apply for PAN Service again.");
+        if (pendingServiceApplication) return toast.error("Your PAN Service application is still under approval.");
         if (serviceForm.pan_number.length !== 10) return toast.error("PAN number must be 10 characters");
         if (serviceForm.pincode.length !== 6) return toast.error("Pincode must be 6 digits");
         setServiceLoading(true);
@@ -320,6 +329,7 @@ const EsevaPanTab: React.FC = () => {
                 setStatusForm({ application_number: String(application_number) });
                 toast.success("Status fetched successfully!");
                 fetchHistory();
+                if (type === 'SERVICE') fetchMyPsaId();
             } else {
                 toast.error(res.data.message || "Failed to fetch status.");
             }
@@ -461,13 +471,13 @@ const EsevaPanTab: React.FC = () => {
                     <div className="flex items-start gap-3">
                         <div className={`rounded-xl p-2.5 ${SILVER_TILE}`}><UserPlus className="h-5 w-5" /></div>
                         <div>
-                            <h2 className="font-semibold">Register as an eSevaTech PAN agent</h2>
+                            <h2 className="font-semibold">eSevaTech PAN agent profile</h2>
                             <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-                                Registers or updates your agent profile using your retailer ID, name, mobile, email, and PAN from your ShahparPay account. This is required before submitting a PAN Service application.
+                                Your agent profile is synced using your ShahparPay account details. The eSevaTech agent ID confirms this profile; your PSA ID is issued separately after PAN Service approval.
                             </p>
                             {agentRegistration && (
                                 <p className="mt-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                                    Agent {agentRegistration.action === 'updated' ? 'updated' : 'registered'} successfully
+                                    Agent profile {agentRegistration.action === 'updated' ? 'updated' : 'registered'} successfully
                                     {agentRegistration.internal_agent_id ? ` · eSevaTech ID ${agentRegistration.internal_agent_id}` : ''}.
                                 </p>
                             )}
@@ -481,7 +491,7 @@ const EsevaPanTab: React.FC = () => {
                     >
                         <span className="flex items-center justify-center gap-2">
                             {agentRegistrationLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
-                            {agentRegistrationLoading ? 'Registering agent…' : 'Register / Update Agent'}
+                            {agentRegistrationLoading ? 'Syncing agent profile…' : agentRegistration ? 'Update Agent Profile' : 'Register Agent Profile'}
                         </span>
                     </button>
                 </section>
@@ -533,6 +543,41 @@ const EsevaPanTab: React.FC = () => {
                                 <PrimaryCta type="button" onClick={() => setActiveSubTab('COUPON')} className="w-full font-semibold">
                                     <ShoppingBag className="h-4 w-4" /> Go to PAN Coupon
                                 </PrimaryCta>
+                            </div>
+                        ) : pendingServiceApplication ? (
+                            <div className="space-y-4 rounded-2xl bg-amber-500/5 p-5 ring-1 ring-amber-500/25">
+                                <div className="flex items-center gap-3 font-semibold text-amber-700 dark:text-amber-400">
+                                    <AlertCircle className="h-6 w-6" />
+                                    <span>Agent under approval</span>
+                                </div>
+                                <p className="text-sm leading-relaxed text-muted-foreground">
+                                    Your PAN Service application has been submitted and is awaiting approval. You do not need to submit it again. Your PSA ID will appear here after approval.
+                                </p>
+                                {pendingServiceApplication.metadata?.application_number && (
+                                    <div className="flex items-center justify-between rounded-xl border bg-card p-3 text-sm">
+                                        <span className="text-muted-foreground">Application number</span>
+                                        <span className="font-mono font-semibold">{pendingServiceApplication.metadata.application_number}</span>
+                                    </div>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => handleCheckStatus('SERVICE', pendingServiceApplication.metadata?.application_number)}
+                                    disabled={statusLoading !== null || !pendingServiceApplication.metadata?.application_number}
+                                    className={`w-full rounded-xl px-4 py-2.5 text-sm font-semibold ${ACTIVE_BUTTON} disabled:opacity-50`}
+                                >
+                                    {statusLoading === 'SERVICE' ? 'Checking status…' : 'Check application status'}
+                                </button>
+                                {statusResult?.application_number === pendingServiceApplication.metadata?.application_number && (
+                                    <div className="rounded-xl border bg-card p-3 text-sm">
+                                        <p><span className="text-muted-foreground">Latest status: </span><strong>{statusResult.status || 'Pending'}</strong></p>
+                                        {statusResult.public_remarks && <p className="mt-1 text-muted-foreground">{statusResult.public_remarks}</p>}
+                                        {statusResult.psa_id && <p className="mt-2"><span className="text-muted-foreground">PSA ID: </span><strong className="font-mono">{statusResult.psa_id}</strong></p>}
+                                    </div>
+                                )}
+                            </div>
+                        ) : historyLoading ? (
+                            <div className="flex items-center justify-center gap-2 rounded-2xl border p-8 text-sm text-muted-foreground">
+                                <Loader2 className="h-4 w-4 animate-spin" /> Checking for an existing PAN Service application…
                             </div>
                         ) : (
                             <>
