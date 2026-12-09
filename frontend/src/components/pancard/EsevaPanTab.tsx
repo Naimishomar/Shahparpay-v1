@@ -567,7 +567,7 @@ const EsevaPanTab: React.FC = () => {
                                 >
                                     {statusLoading === 'SERVICE' ? 'Checking status…' : 'Check application status'}
                                 </button>
-                                {statusResult?.application_number === pendingServiceApplication.metadata?.application_number && (
+                                {statusResult && statusResult.application_number === pendingServiceApplication.metadata?.application_number && (
                                     <div className="rounded-xl border bg-card p-3 text-sm">
                                         <p><span className="text-muted-foreground">Latest status: </span><strong>{statusResult.status || 'Pending'}</strong></p>
                                         {statusResult.public_remarks && <p className="mt-1 text-muted-foreground">{statusResult.public_remarks}</p>}
@@ -624,7 +624,7 @@ const EsevaPanTab: React.FC = () => {
                                             </div>
                                             <div className="flex flex-col gap-1.5">
                                                 <label htmlFor="eseva-state" className="text-sm font-medium">State{REQ}</label>
-                                                <Select name="state_name" required value={serviceForm.state_name} onValueChange={(value) => handleServiceChange({ target: { name: 'state_name', value } } as React.ChangeEvent<HTMLSelectElement>)}>
+                                                <Select name="state_name" required value={serviceForm.state_name} onValueChange={(value: string) => handleServiceChange({ target: { name: 'state_name', value } } as React.ChangeEvent<HTMLSelectElement>)}>
                                                     <SelectTrigger id="eseva-state" className={cn(INPUT, 'h-11 data-[size=default]:h-11')}><SelectValue placeholder="Select state" /></SelectTrigger>
                                                     <SelectContent position="popper" className="max-h-72">
                                                         {states.map(s => <SelectItem key={s.id} value={s.name}>{s.name}</SelectItem>)}
@@ -633,7 +633,7 @@ const EsevaPanTab: React.FC = () => {
                                             </div>
                                             <div className="flex flex-col gap-1.5">
                                                 <label htmlFor="eseva-district" className="text-sm font-medium">District{REQ}</label>
-                                                <Select name="district_name" required disabled={!serviceForm.state_name} value={serviceForm.district_name} onValueChange={(value) => handleServiceChange({ target: { name: 'district_name', value } } as React.ChangeEvent<HTMLSelectElement>)}>
+                                                <Select name="district_name" required disabled={!serviceForm.state_name} value={serviceForm.district_name} onValueChange={(value: string) => handleServiceChange({ target: { name: 'district_name', value } } as React.ChangeEvent<HTMLSelectElement>)}>
                                                     <SelectTrigger id="eseva-district" className={cn(INPUT, 'h-11 data-[size=default]:h-11')}><SelectValue placeholder={serviceForm.state_name ? 'Select district' : 'Choose the state first'} /></SelectTrigger>
                                                     <SelectContent position="popper" className="max-h-72">
                                                         {districts.map(d => <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>)}
