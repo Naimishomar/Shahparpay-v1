@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { CreditCard, ChevronRight, Loader2, Store, MapPin, Hash, CheckCircle2, AlertCircle, ShoppingBag, History, Search, FileText, Wallet, KeyRound, Inbox } from 'lucide-react';
+import { CreditCard, ChevronRight, Loader2, Store, MapPin, Hash, CheckCircle2, AlertCircle, ShoppingBag, History, Search, FileText, Wallet, KeyRound, Inbox, UserPlus } from 'lucide-react';
 import { motion } from 'motion/react';
 import { cn } from '@/lib/utils';
 import PrimaryCta from '../PrimaryCta';
@@ -48,6 +48,18 @@ interface StatusData {
     updated_at?: string;
 }
 
+interface AgentRegistrationData {
+    action?: string;
+    agent_unique_id?: string;
+    internal_agent_id?: string;
+}
+
+interface EsevaErrorDetails {
+    message: string;
+    clientIp?: string;
+    ipNotWhitelisted: boolean;
+}
+
 // Same black (light) / silver (dark) language as the dashboard and AEPS pages.
 const ACTIVE_BUTTON = 'btn-primary';
 const SILVER_TILE = 'icon-chip';
@@ -55,6 +67,19 @@ const INPUT = 'w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm text
 const FIELD = cn(INPUT, 'h-11 pl-10');
 const ICON = 'pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground';
 const REQ = <span className="text-rose-500"> *</span>;
+
+const getEsevaErrorDetails = (source: any, fallback: string): EsevaErrorDetails => {
+    const data = source?.response?.data || source?.data || source || {};
+    const message = String(data.message || fallback);
+    const ipNotWhitelisted = /IP_NOT_WHITELISTED|request IP is not whitelisted|IP whitelist/i.test(
+        `${data.error_code || ''} ${message}`
+    );
+    return {
+        message,
+        clientIp: typeof data.client_ip === 'string' ? data.client_ip : undefined,
+        ipNotWhitelisted,
+    };
+};
 
 /** A numbered step heading, as on Recharge and Lead Generation. */
 const StepHead = ({ n, title, hint }: { n: number; title: string; hint?: string }) => (
@@ -90,6 +115,9 @@ const EsevaPanTab: React.FC = () => {
         pincode: ''
     });
     const [serviceLoading, setServiceLoading] = useState(false);
+    const [agentRegistrationLoading, setAgentRegistrationLoading] = useState(false);
+    const [agentRegistration, setAgentRegistration] = useState<AgentRegistrationData | null>(null);
+    const [providerError, setProviderError] = useState<EsevaErrorDetails | null>(null);
 
     const [couponForm, setCouponForm] = useState({
         psa_id: '',
@@ -162,6 +190,34 @@ const EsevaPanTab: React.FC = () => {
         }
     }, [token]);
 
+    const handleRegisterAgent = async () => {
+        setAgentRegistrationLoading(true);
+        setAgentRegistration(null);
+        setProviderError(null);
+        try {
+            const res = await axios.post(
+                `${import.meta.env.VITE_BACKEND_URL}/api/pan/eseva/register-agent`,
+                {},
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+            if (res.data.success) {
+                setAgentRegistration(res.data.data || {});
+                toast.success(res.data.message || 'Agent registered with eSevaTech successfully!');
+            } else {
+                const details = getEsevaErrorDetails(res.data, 'Could not register agent with eSevaTech.');
+                setProviderError(details);
+                toast.error(details.message);
+            }
+        } catch (error: any) {
+            console.error('eSevaTech agent registration error:', error);
+            const details = getEsevaErrorDetails(error, 'Could not register agent with eSevaTech.');
+            setProviderError(details);
+            toast.error(details.message);
+        } finally {
+            setAgentRegistrationLoading(false);
+        }
+    };
+
     const handleServiceChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
         const { name, value } = e.target;
         if (name === 'state_name') {
@@ -185,6 +241,7 @@ const EsevaPanTab: React.FC = () => {
         if (serviceForm.pincode.length !== 6) return toast.error("Pincode must be 6 digits");
         setServiceLoading(true);
         setServiceResult(null);
+        setProviderError(null);
         try {
             const res = await axios.post(
                 `${import.meta.env.VITE_BACKEND_URL}/api/pan/eseva/apply-service`,
@@ -196,11 +253,15 @@ const EsevaPanTab: React.FC = () => {
                 toast.success(res.data.message || "PAN Service application submitted successfully!");
                     fetchHistory();
             } else {
-                toast.error(res.data.message || "Failed to submit PAN Service application.");
+                const details = getEsevaErrorDetails(res.data, 'Failed to submit PAN Service application.');
+                setProviderError(details);
+                toast.error(details.message);
             }
         } catch (error: any) {
             console.error("eSeva PAN Service Error:", error);
-            toast.error(error.response?.data?.message || "An error occurred. Please try again.");
+            const details = getEsevaErrorDetails(error, 'Failed to submit PAN Service application.');
+            setProviderError(details);
+            toast.error(details.message);
         } finally {
             setServiceLoading(false);
         }
@@ -396,6 +457,53 @@ const EsevaPanTab: React.FC = () => {
             </section>
 
             <TabsContent value="SERVICE" transition={PANEL}>
+                <section className="mb-6 flex flex-col gap-4 rounded-2xl border bg-card p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-start gap-3">
+                        <div className={`rounded-xl p-2.5 ${SILVER_TILE}`}><UserPlus className="h-5 w-5" /></div>
+                        <div>
+                            <h2 className="font-semibold">Register as an eSevaTech PAN agent</h2>
+                            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+                                Registers or updates your agent profile using your retailer ID, name, mobile, email, and PAN from your ShahparPay account. This is required before submitting a PAN Service application.
+                            </p>
+                            {agentRegistration && (
+                                <p className="mt-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                                    Agent {agentRegistration.action === 'updated' ? 'updated' : 'registered'} successfully
+                                    {agentRegistration.internal_agent_id ? ` · eSevaTech ID ${agentRegistration.internal_agent_id}` : ''}.
+                                </p>
+                            )}
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={handleRegisterAgent}
+                        disabled={agentRegistrationLoading}
+                        className={`shrink-0 rounded-xl px-4 py-2.5 text-sm font-semibold ${ACTIVE_BUTTON} disabled:opacity-50`}
+                    >
+                        <span className="flex items-center justify-center gap-2">
+                            {agentRegistrationLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
+                            {agentRegistrationLoading ? 'Registering agent…' : 'Register / Update Agent'}
+                        </span>
+                    </button>
+                </section>
+                {providerError && (
+                    <div role="alert" className="mb-6 flex gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-amber-800 dark:text-amber-300">
+                        <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
+                        <div className="min-w-0 space-y-1">
+                            <p className="font-semibold">
+                                {providerError.ipNotWhitelisted ? 'eSevaTech server IP needs whitelisting' : 'eSevaTech request failed'}
+                            </p>
+                            <p>{providerError.message}</p>
+                            {providerError.ipNotWhitelisted && (
+                                <p>
+                                    Add the backend server IP to eSevaTech Partner Panel → IP Whitelist, then retry.
+                                    {providerError.clientIp
+                                        ? <> The IP to add is <code className="rounded bg-background/70 px-1.5 py-0.5 font-mono">{providerError.clientIp}</code>.</>
+                                        : ' Ask your admin for the backend server public IP.'}
+                                </p>
+                            )}
+                        </div>
+                    </div>
+                )}
                 <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
                     <section className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6">
                         <div className="mb-6 flex items-start justify-between gap-3">

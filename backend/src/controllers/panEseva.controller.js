@@ -1,31 +1,57 @@
-import axios from 'axios';
 import Retailer from '../models/users/retailer.model.js';
 import MainWallet from '../models/mainWallet.model.js';
 import Transaction from '../models/transaction.model.js';
 import { getDistributorCommission, PAN_RATES, settleCommissions } from '../utils/wallet.util.js';
+import {
+  getEsevaCoreBaseUrl,
+  getEsevaCredentials,
+  isAgentNotFoundError,
+  postEsevaWithAgentSync,
+  syncEsevaAgent,
+} from '../utils/esevaAgent.util.js';
 
 // ==========================================
 // eSevaTech PAN Service / PAN Coupon APIs
 // Docs: apply_pan_service.php, apply_pan_coupon.php, service-status.php, coupon-status.php
 // ==========================================
 
-const ESEVA_BASE_URL = () => process.env.ESEVATECH_BASE_URL || 'https://esevatech.in/api/core/main';
+const ESEVA_BASE_URL = getEsevaCoreBaseUrl;
 
 // Fixed per-application PAN service charge. Used as a hard floor for the wallet
 // balance check and as a fallback amount when the provider omits final_amount.
 const PAN_APPLICATION_FEE = 107;
 
-const getEsevaCredentials = () => {
-  const partner_unique_id = process.env.ESEVATECH_PARTNER_UNIQUE_ID;
-  const secret_key = process.env.ESEVATECH_SECRET_KEY;
+/** Register the authenticated retailer in eSevaTech before PAN services are used. */
+export const registerEsevaPanAgent = async (req, res) => {
+  try {
+    if (req.user?.role !== 'retailer') {
+      return res.status(403).json({ success: false, message: 'Only retailers can register an eSevaTech PAN agent.' });
+    }
 
-  if (!partner_unique_id || !secret_key) {
-    return {
-      error:
-        'eSevaTech configuration is missing on the server. Please check environment variables.',
-    };
+    const retailer = await Retailer.findById(req.user.id);
+    if (!retailer) {
+      return res.status(404).json({ success: false, message: 'Retailer not found' });
+    }
+
+    const result = await syncEsevaAgent(retailer, { status: 'Approved' });
+    if (!result.success) {
+      return res.status(400).json({
+        success: false,
+        error_code: result.error_code,
+        message: result.message || 'Failed to register agent with eSevaTech',
+        client_ip: result.client_ip,
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: result.message || 'Agent registered with eSevaTech successfully',
+      data: result.data || {},
+    });
+  } catch (error) {
+    console.error('eSevaTech PAN agent registration error:', error);
+    return res.status(500).json({ success: false, message: 'Could not register agent with eSevaTech' });
   }
-  return { partner_unique_id, secret_key };
 };
 
 const getRetailerWithWallet = async (userId) => {
@@ -143,6 +169,23 @@ export const applyPanService = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Retailer not found' });
     }
 
+    // Ensure the agent is present under these same partner credentials before
+    // asking the PAN API to authorize it. Use the PAN entered for this
+    // application so the upsert and service request cannot disagree.
+    const esevaRetailer = {
+      ...retailer.toObject(),
+      panNumber: String(pan_number).trim().toUpperCase(),
+    };
+    const agentSync = await syncEsevaAgent(esevaRetailer, { status: 'Approved' });
+    if (!agentSync.success) {
+      return res.status(400).json({
+        success: false,
+        error_code: agentSync.error_code,
+        message: `eSevaTech agent registration failed: ${agentSync.message || 'Please check your retailer profile and try again.'}`,
+        client_ip: agentSync.client_ip,
+      });
+    }
+
     const heldWallet = await holdFee(retailer, PAN_APPLICATION_FEE);
     if (!heldWallet) {
       return res.status(400).json({
@@ -169,20 +212,23 @@ export const applyPanService = async (req, res) => {
       `[eSeva PAN Service] Submitting application for Agent: ${retailer.retailerId}, PAN: ${data.pan_number}`
     );
 
-    const response = await axios.post(`${ESEVA_BASE_URL()}/apply_pan_service.php`, data, {
-      headers: { 'Content-Type': 'application/json' },
-      timeout: 30000,
-      validateStatus: () => true,
+    const { response, result } = await postEsevaWithAgentSync({
+      url: `${ESEVA_BASE_URL()}/apply_pan_service.php`,
+      payload: data,
+      retailer: esevaRetailer,
+      logTag: '[eSeva PAN Service]',
     });
-
-    const result = response.data;
     console.log('[eSeva PAN Service] Response:', response.status, result);
 
     if (!result || !result.success) {
       await releaseFee(retailer, PAN_APPLICATION_FEE);
       return res.status(400).json({
         success: false,
-        message: result?.message || 'Failed to submit PAN Service application',
+        error_code: result?.error_code,
+        message: isAgentNotFoundError(result)
+          ? 'eSevaTech accepted the agent registration, but its PAN Service API still cannot authorize this retailer. Please confirm this Partner ID is enabled for PAN Service and ask eSevaTech to approve/link this agent under the same partner account.'
+          : result?.message || 'Failed to submit PAN Service application',
+        client_ip: result?.client_ip,
       });
     }
 
@@ -317,13 +363,12 @@ export const applyPanCoupon = async (req, res) => {
       `[eSeva PAN Coupon] Submitting coupon request for Agent: ${retailer.retailerId}, PSA: ${psa_id}, Qty: ${data.number_of_coupons}`
     );
 
-    const response = await axios.post(`${ESEVA_BASE_URL()}/apply_pan_coupon.php`, data, {
-      headers: { 'Content-Type': 'application/json' },
-      timeout: 30000,
-      validateStatus: () => true,
+    const { response, result } = await postEsevaWithAgentSync({
+      url: `${ESEVA_BASE_URL()}/apply_pan_coupon.php`,
+      payload: data,
+      retailer,
+      logTag: '[eSeva PAN Coupon]',
     });
-
-    const result = response.data;
     console.log('[eSeva PAN Coupon] Response:', response.status, result);
 
     if (!result || !result.success) {
@@ -439,13 +484,12 @@ export const getPanServiceStatus = async (req, res) => {
       application_number: Number(application_number),
     };
 
-    const response = await axios.post(`${ESEVA_BASE_URL()}/service-status.php`, data, {
-      headers: { 'Content-Type': 'application/json' },
-      timeout: 30000,
-      validateStatus: () => true,
+    const { response, result } = await postEsevaWithAgentSync({
+      url: `${ESEVA_BASE_URL()}/service-status.php`,
+      payload: data,
+      retailer,
+      logTag: '[eSeva PAN Service Status]',
     });
-
-    const result = response.data;
     console.log('[eSeva PAN Service Status] Response:', response.status, result);
 
     if (!result || !result.success) {
@@ -526,13 +570,12 @@ export const getPanCouponStatus = async (req, res) => {
       application_number: Number(application_number),
     };
 
-    const response = await axios.post(`${ESEVA_BASE_URL()}/coupon-status.php`, data, {
-      headers: { 'Content-Type': 'application/json' },
-      timeout: 30000,
-      validateStatus: () => true,
+    const { response, result } = await postEsevaWithAgentSync({
+      url: `${ESEVA_BASE_URL()}/coupon-status.php`,
+      payload: data,
+      retailer,
+      logTag: '[eSeva PAN Coupon Status]',
     });
-
-    const result = response.data;
     console.log('[eSeva PAN Coupon Status] Response:', response.status, result);
 
     if (!result || !result.success) {

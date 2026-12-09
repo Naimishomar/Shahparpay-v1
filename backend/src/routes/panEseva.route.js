@@ -6,6 +6,7 @@ import {
   getPanCouponStatus,
   getEsevaPanHistory,
   getMyEsevaPsaId,
+  registerEsevaPanAgent,
 } from '../controllers/panEseva.controller.js';
 import { authMiddlewares } from '../middlewares/auth.middleware.js';
 import { requireService } from '../middlewares/service.middleware.js';
@@ -13,6 +14,7 @@ import { requireService } from '../middlewares/service.middleware.js';
 const router = express.Router();
 
 // eSevaTech PAN Service / PAN Coupon routes (authenticated retailers)
+router.post('/eseva/register-agent', authMiddlewares, requireService('pan'), registerEsevaPanAgent);
 router.post('/eseva/apply-service', authMiddlewares, requireService('pan'), applyPanService);
 router.post('/eseva/apply-coupon', authMiddlewares, requireService('pan'), applyPanCoupon);
 router.post('/eseva/service-status', authMiddlewares, requireService('pan'), getPanServiceStatus);
