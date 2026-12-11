@@ -22,9 +22,9 @@ const banks = [
     { name: 'Central Bank of India', displayName: 'Central Bank of India', logo: 'https://www.google.com/s2/favicons?domain=centralbankofindia.co.in&sz=128' }
 ];
 
-// AEPS transaction OTP is required only when the withdrawal amount is >= this
-// threshold. Below it, no OTP is needed.
-const AEPS_OTP_THRESHOLD = 5000;
+// AEPS transaction OTP is required only when the withdrawal amount is above this
+// threshold. At or below it, no OTP is needed.
+const AEPS_OTP_THRESHOLD = 4000;
 
 // Same black (light) / silver (dark) treatment as the active sidebar item and dashboard.
 const ACTIVE_BUTTON = 'btn-primary';
@@ -96,7 +96,7 @@ const AEPS = () => {
     const [selectedBank, setSelectedBank] = useState("");
     const [consent, setConsent] = useState(true);
 
-    // AEPS Transaction OTP state - required only for withdrawals > ₹5000
+    // AEPS Transaction OTP state - required only for withdrawals > ₹4000
     const [otp, setOtp] = useState("");
     const [otpRefId, setOtpRefId] = useState("");
     const [otpTxnReference, setOtpTxnReference] = useState("");
@@ -267,7 +267,7 @@ const AEPS = () => {
             return;
         }
 
-        // AEPS transaction OTP is required only for withdrawals above ₹5000.
+        // AEPS transaction OTP is required only for withdrawals above ₹4000.
         // The customer's OTP must be embedded in the captured PID block.
         if (activeTab === 'cash_withdrawal' && Number(amount) > AEPS_OTP_THRESHOLD) {
             if (!otpSent || !otp || !otpRefId) {
@@ -284,7 +284,7 @@ const AEPS = () => {
         try {
             // The customer's AEPS transaction OTP is passed via the `otp` option so it
             // gets bound inside the captured PID data (required only for
-            // withdrawals >= ₹5000). WADH is intentionally NOT sent for AEPS
+            // withdrawals > ₹4000). WADH is intentionally NOT sent for AEPS
             // transactions (see rdService.ts).
             const otpValue = (activeTab === 'cash_withdrawal' && Number(amount) > AEPS_OTP_THRESHOLD && otp) ? otp : undefined;
             const { pidData: capturedPid } = await captureBiometric({ otp: otpValue, device: selectedDevice as DeviceBrand });
@@ -756,7 +756,7 @@ const AEPS = () => {
                                     </button>
                                 </div>
 
-                                {/* AEPS Transaction OTP - required only for withdrawals > ₹5000 */}
+                                {/* AEPS Transaction OTP - required only for withdrawals > ₹4000 */}
                                 {activeTab === 'cash_withdrawal' && Number(amount) > AEPS_OTP_THRESHOLD && (
                                     <div className="flex flex-col gap-2 mt-3 rounded-xl border bg-background/50 p-4">
                                         <div className="flex items-center justify-between gap-2">

@@ -56,7 +56,7 @@ const refuseReference = (res) =>
 
 // AEPS transaction OTP is required when the withdrawal amount is greater
 // than this threshold (PaySprint rule). At or below it, no OTP is needed.
-export const AEPS_OTP_THRESHOLD = 5000;
+export const AEPS_OTP_THRESHOLD = 4000;
 
 /**
  * The order pipes are tried in, shared by every caller so the app can never
@@ -313,7 +313,7 @@ export const getBankList = async (req, res) => {
 };
 
 // Initiates the AEPS transaction OTP (AePS Transaction Initiate OTP API).
-// Required for AEPS cash withdrawals above ₹5000 (see AEPS_OTP_THRESHOLD).
+// Required for AEPS cash withdrawals above ₹4000 (see AEPS_OTP_THRESHOLD).
 // The OTP is delivered to the customer's registered mobile number. The SAME
 // referenceNo must be reused in the subsequent cash-withdrawal call so
 // PaySprint can match the otp_refid.
@@ -492,7 +492,7 @@ export const cashWithdrawal = async (req, res) => {
       });
     }
 
-    // AEPS transaction OTP is mandatory only for withdrawals above ₹5000.
+    // AEPS transaction OTP is mandatory only for withdrawals above ₹4000.
     // Enforce it server-side so the OTP flow can't be bypassed.
     if (Number(amount) > AEPS_OTP_THRESHOLD && !otpRefId) {
       return res.status(400).json({

@@ -289,7 +289,7 @@ export const AepsScreen: React.FC = () => {
   const [consent, setConsent] = useState(false);
   const [pidData, setPidData] = useState<string | null>(null);
 
-  // AEPS transaction OTP — Icchhamati: withdrawals and Aadhaar Pay above ₹4,000; PaySprint: withdrawals above ₹5,000.
+  // AEPS transaction OTP — withdrawals above ₹4,000 on both providers; Icchhamati also applies it to Aadhaar Pay.
   const [otp, setOtp] = useState('');
   const [otpRefId, setOtpRefId] = useState('');
   const [otpReference, setOtpReference] = useState('');

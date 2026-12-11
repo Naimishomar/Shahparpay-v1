@@ -100,7 +100,7 @@ export const AEPS_OTP_THRESHOLD = 4000;
 export const AEPS_MAX_WITHDRAWAL = 10000;
 
 /** PaySprint: cash withdrawals above this need a customer OTP first. */
-export const PAYSPRINT_AEPS_OTP_THRESHOLD = 5000;
+export const PAYSPRINT_AEPS_OTP_THRESHOLD = 4000;
 
 export interface MenuEntry {
   name: string;
