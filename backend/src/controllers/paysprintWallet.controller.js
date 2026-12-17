@@ -328,18 +328,16 @@ export const uploadBankDocument = async (req, res) => {
 
 // --- Settlement -----------------------------------------------------------
 
-/** ₹5 + 18% GST by default, as PaySprint settlement was charged before. */
+/** PaySprint retailer payout charge: ₹10 total, inclusive of 18% GST. */
 export const settlementFee = () => {
-  const baseCharge = Number(process.env.AEPS_SETTLEMENT_BASE_CHARGE || 5);
-  const gstRate = Number(process.env.AEPS_SETTLEMENT_GST_RATE || 18);
-  const gstAmount = formatAmount((baseCharge * gstRate) / 100);
-  return { baseCharge, gstRate, gstAmount, total: formatAmount(baseCharge + gstAmount) };
+  const total = 10;
+  const gstRate = 18;
+  const baseCharge = formatAmount(total / (1 + gstRate / 100));
+  const gstAmount = formatAmount(total - baseCharge);
+  return { baseCharge, gstRate, gstAmount, total: formatAmount(total) };
 };
 
-const settlementLimits = () => ({
-  min: Number(process.env.PAYSPRINT_SETTLEMENT_MIN_AMOUNT || 100),
-  max: Number(process.env.PAYSPRINT_SETTLEMENT_MAX_AMOUNT || 25000),
-});
+const settlementLimits = () => ({ min: 100, max: 100000 });
 
 /** PaySprint payout only runs inside a daily IST window (09:00–21:00 by default). */
 const minutesOf = (hhmm) => {

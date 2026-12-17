@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, Banknote, CreditCard, Fingerprint, IdCard, Loader2, Receipt, RefreshCw, Tv, Users } from 'lucide-react';
+import { AlertCircle, Banknote, Briefcase, CreditCard, Fingerprint, IdCard, Loader2, Receipt, RefreshCw, Tv, Users } from 'lucide-react';
 import LandingNav from '@/components/landing/LandingNav';
 import LandingFooter from '@/components/landing/LandingFooter';
 import { ALERT_ERROR, BTN_SECONDARY, CARD, H1, LEAD, SECTION, WRAP } from '@/components/landing/ui';
@@ -99,6 +99,46 @@ const Commission: React.FC = () => {
                     {rates && (
                         <>
                             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                                <Card
+                                    icon={Fingerprint}
+                                    title="PaySprint retailer rates"
+                                    note={`AEPS, deposit and Micro ATM rates below are per successful transaction; ${rates.aeps.tdsPercent}% TDS is deducted from commission. Payout charge includes GST.`}
+                                >
+                                    {rates.paysprint.aepsWithdrawal.map((slab) => (
+                                        <RateRow key={`ps-withdraw-${slab.label}`} left={`AEPS withdrawal · ${slab.label}`} right={slab.earns ? `${rupees(slab.earns)} on ${rupees(slab.sample)}` : 'No commission'} muted={!slab.earns} />
+                                    ))}
+                                    {rates.paysprint.deposit.map((slab) => (
+                                        <RateRow key={`ps-deposit-${slab.label}`} left={`Cash deposit · ${slab.label}`} right={`${rupees(slab.earns)} on ${rupees(slab.sample)}`} />
+                                    ))}
+                                    {rates.paysprint.matm.map((slab) => (
+                                        <RateRow key={`ps-matm-${slab.label}`} left={`Micro ATM · ${slab.label}`} right={`${rupees(slab.earns)} on ${rupees(slab.sample)}`} />
+                                    ))}
+                                    <RateRow left="Payout ₹100–₹1,00,000" right={`${rupees(rates.paysprint.payoutFee)} including GST`} />
+                                    <hr className="my-2 border-[var(--lp-border)]" />
+                                    {rates.paysprint.leads.map((lead) => (
+                                        <RateRow
+                                            key={lead.label}
+                                            left={lead.label}
+                                            right={lead.kind === 'percent' ? `${lead.retailer}% of disbursed amount` : rupees(lead.retailer)}
+                                        />
+                                    ))}
+                                </Card>
+
+                                <Card
+                                    icon={Briefcase}
+                                    title="Tax & business service charges"
+                                    note="Retailer-facing charges from the PaySprint rate card; these are service prices, not commission earnings."
+                                >
+                                    {rates.paysprint.taxBusinessCharges.map((item) => (
+                                        <RateRow
+                                            key={item.name}
+                                            left={item.name}
+                                            right={`${rupees(item.fee)}${item.gst ? ' + GST' : ''}`}
+                                            muted
+                                        />
+                                    ))}
+                                </Card>
+
                                 <Card
                                     icon={Fingerprint}
                                     title="AEPS cash withdrawal"

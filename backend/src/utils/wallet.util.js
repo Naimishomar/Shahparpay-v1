@@ -45,6 +45,28 @@ export const getAepsWithdrawalCommission = (amount) => {
   return 12;
 };
 
+// PaySprint retailer schedule from the Shahparpay Paysprint rate card.
+export const getPaysprintAepsWithdrawalCommission = (amount) => {
+  const amt = Number(amount) || 0;
+  if (amt < 300) return 0;
+  if (amt < 3000) return formatAmount(amt * 0.004);
+  return amt <= 10000 ? 12 : 0;
+};
+
+export const getPaysprintAepsDepositCommission = (amount) => {
+  const amt = Number(amount) || 0;
+  if (amt < 300) return 0;
+  if (amt < 3000) return formatAmount(amt * 0.0025);
+  return amt <= 10000 ? 8 : 0;
+};
+
+export const getPaysprintMatmCommission = (amount) => {
+  const amt = Number(amount) || 0;
+  if (amt < 300) return 0;
+  if (amt < 3000) return formatAmount(amt * 0.0035);
+  return amt <= 10000 ? 10.5 : 0;
+};
+
 /** UPI cash withdrawal is accepted from ₹500 to ₹5,000 (rate card slabs). */
 export const UPI_CW_LIMITS = { min: 500, max: 5000 };
 
@@ -178,6 +200,31 @@ export const LEAD_RATES = {
   CC: { retailer: 500, distributor: 20, pool: 1200 },
   IL: { retailer: 100, distributor: 20, pool: 350 },
 };
+
+// PaySprint retailer lead rates from the Shahparpay Paysprint rate card.
+// CC and savings-account sub-products are recorded separately because their
+// payout differs by variant; the lead flow must identify that variant first.
+export const PAYSPRINT_LEAD_RATES = {
+  airtelZeroBalance: { label: 'Airtel zero-balance account', kind: 'flat', retailer: 100 },
+  kotak811_2500: { label: 'Kotak 811 (₹2,500 funding)', kind: 'flat', retailer: 250 },
+  kotak811_10000: { label: 'Kotak 811 (₹10,000 funding)', kind: 'flat', retailer: 750 },
+  instantLoan: { label: 'Instant loan', kind: 'flat', retailer: 100 },
+  personalLoan: { label: 'Personal loan', kind: 'percent', retailer: 0.8 },
+  businessLoan: { label: 'Business loan', kind: 'percent', retailer: 0.8 },
+  bajajEmiCard: { label: 'Bajaj Instant EMI Card', kind: 'flat', retailer: 100 },
+  creditCardLifetimeFree: { label: 'Credit card – Lifetime Free', kind: 'flat', retailer: 800 },
+  creditCardChargeable: { label: 'Credit card – Chargeable', kind: 'flat', retailer: 1200 },
+};
+
+// Listed retailer-facing charges from the same PaySprint rate card. These are
+// service prices, not commission earnings.
+export const PAYSPRINT_TAX_BUSINESS_CHARGES = [
+  { name: 'Income Tax Return (ITR) filing', fee: 350, gst: false },
+  { name: 'GST registration, return filing & corrections', fee: 500, gst: false },
+  { name: 'FSSAI license', fee: 500, gst: false },
+  { name: 'FSSAI renewal', fee: 400, gst: false },
+  { name: 'Udyam (MSME) registration', fee: 150, gst: true },
+];
 
 /**
  * Distributor (partner) commission, gross, for one successful transaction.
@@ -745,7 +792,9 @@ export const applyAepsWithdrawalSuccess = async ({
     const split = await settleCommissions({
       session,
       retailerId: userId,
-      retailerGross: getAepsWithdrawalCommission(numericAmount),
+      retailerGross: claimed.metadata?.provider === 'paysprint'
+        ? getPaysprintAepsWithdrawalCommission(numericAmount)
+        : getAepsWithdrawalCommission(numericAmount),
       distributorGross: getDistributorCommission('AEPS_WITHDRAWAL', numericAmount),
       pool: getApiCommission('AEPS_WITHDRAWAL', numericAmount),
       retailerWallet,
@@ -812,7 +861,9 @@ export const applyAepsDepositSuccess = async ({
     const split = await settleCommissions({
       session,
       retailerId: userId,
-      retailerGross: getAepsDepositCommission(numericAmount),
+      retailerGross: claimed.metadata?.provider === 'paysprint'
+        ? getPaysprintAepsDepositCommission(numericAmount)
+        : getAepsDepositCommission(numericAmount),
       distributorGross: getDistributorCommission('AEPS_DEPOSIT', numericAmount),
       pool: getApiCommission('AEPS_DEPOSIT', numericAmount),
       retailerWallet,

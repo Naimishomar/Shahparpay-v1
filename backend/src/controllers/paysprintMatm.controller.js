@@ -5,6 +5,7 @@ import {
   getApiCommission,
   getDistributorCommission,
   getMatmCommission,
+  getPaysprintMatmCommission,
   setCommissions,
   settleCommissions,
 } from '../utils/wallet.util.js';
@@ -98,7 +99,7 @@ export const settleMatmWithdrawal = async (transaction, param) => {
       // Only the request that flipped the status gets here, so this is paid once.
       const split = await settleCommissions({
         retailerId: transaction.userId,
-        retailerGross: getMatmCommission(amount),
+        retailerGross: getPaysprintMatmCommission(amount),
         distributorGross: getDistributorCommission('MATM', amount),
         pool: getApiCommission('MATM', amount),
         retailerWallet: AepsWallet,

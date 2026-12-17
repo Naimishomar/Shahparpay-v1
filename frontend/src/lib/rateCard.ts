@@ -9,6 +9,14 @@ type Biller = { name: string; kind: 'flat' | 'percent'; value: number };
 export type Rates = {
     aeps: { withdrawal: Slab[]; deposit: Slab[]; tdsPercent: number };
     matm: Slab[];
+    paysprint: {
+        aepsWithdrawal: Slab[];
+        deposit: Slab[];
+        matm: Slab[];
+        payoutFee: number;
+        leads: { label: string; kind: 'flat' | 'percent'; retailer: number }[];
+        taxBusinessCharges: { name: string; fee: number; gst: boolean }[];
+    };
     upiCashWithdrawal: Slab[];
     pan: { fee: number; earns: number };
     charges: { name: string; fee: number; plusGst: boolean }[];

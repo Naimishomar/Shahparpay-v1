@@ -1,5 +1,8 @@
 import {
   getAepsWithdrawalCommission,
+  getPaysprintAepsWithdrawalCommission,
+  getPaysprintAepsDepositCommission,
+  getPaysprintMatmCommission,
   getAepsDepositCommission,
   getMatmCommission,
   getUpiCashWithdrawalCommission,
@@ -10,6 +13,8 @@ import {
   commissionTdsRate,
   PAN_RATES,
   LEAD_RATES,
+  PAYSPRINT_LEAD_RATES,
+  PAYSPRINT_TAX_BUSINESS_CHARGES,
 } from '../utils/wallet.util.js';
 import { getSettlementFee } from './settlement.controller.js';
 import { ACCOUNT_VERIFICATION_CHARGE } from './dmt.controller.js';
@@ -118,7 +123,7 @@ export const getPublicCommissionRates = async (req, res) => {
         plusGst: true,
       })),
       { name: 'Credit card bill payment', fee: getBbpsCharge('creditcard'), plusGst: false },
-      { name: 'Payout (move to bank)', fee: getSettlementFee().baseCharge, plusGst: true },
+      { name: 'Trade Wallet payout (Icchhamati)', fee: getSettlementFee().baseCharge, plusGst: true },
       { name: 'Bank account verification', fee: ACCOUNT_VERIFICATION_CHARGE, plusGst: false },
     ];
 
@@ -139,6 +144,24 @@ export const getPublicCommissionRates = async (req, res) => {
       data: {
         aeps: { withdrawal, deposit, tdsPercent },
         matm,
+        paysprint: {
+          aepsWithdrawal: [
+            { label: 'Below ₹300', sample: 200, earns: 0 },
+            { label: '₹300–₹2,999', sample: 2000, earns: getPaysprintAepsWithdrawalCommission(2000) },
+            { label: '₹3,000–₹10,000', sample: 5000, earns: getPaysprintAepsWithdrawalCommission(5000) },
+          ],
+          deposit: [
+            { label: '₹300–₹2,999', sample: 2000, earns: getPaysprintAepsDepositCommission(2000) },
+            { label: '₹3,000–₹10,000', sample: 5000, earns: getPaysprintAepsDepositCommission(5000) },
+          ],
+          matm: [
+            { label: '₹300–₹2,999', sample: 2000, earns: getPaysprintMatmCommission(2000) },
+            { label: '₹3,000–₹10,000', sample: 5000, earns: getPaysprintMatmCommission(5000) },
+          ],
+          payoutFee: 10,
+          leads: Object.values(PAYSPRINT_LEAD_RATES),
+          taxBusinessCharges: PAYSPRINT_TAX_BUSINESS_CHARGES,
+        },
         upiCashWithdrawal,
         pan: { fee: PAN_RATES.fee, earns: PAN_RATES.retailer },
         charges,
@@ -153,7 +176,7 @@ export const getPublicCommissionRates = async (req, res) => {
         // Services with no published rate card yet. Listed explicitly rather
         // than silently omitted, so the page can say "on request" instead of
         // leaving a retailer to assume they earn nothing.
-        onRequest: ['TaxSuite filing', 'Personal & business loan leads', 'UPI QR collections'],
+        onRequest: ['Personal & business loan leads', 'UPI QR collections'],
       },
     });
   } catch (error) {

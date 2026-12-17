@@ -188,7 +188,7 @@ const PaysprintWallet = () => {
                 <form onSubmit={doSettle} className={CARD}>
                     <h2 className="flex items-center gap-2 text-lg font-semibold"><Landmark className="h-5 w-5" /> Settle to bank</h2>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        From your AEPS Wallet through PaySprint payout{config ? ` · ${inr(config.limits.min)}–${inr(config.limits.max)} · charge ${inr(fee)} · ${config.hours.start}–${config.hours.end} IST` : ''}.
+                        From your AEPS Wallet through PaySprint payout{config ? ` · ${inr(config.limits.min)}–${inr(config.limits.max)} · charge ${inr(fee)} (GST included) · ${config.hours.start}–${config.hours.end} IST` : ''}.
                     </p>
                     <div className="mt-4 grid gap-3">
                         <select className={INPUT} value={settle.bankId} onChange={(e) => setSettle({ ...settle, bankId: e.target.value })} required>
@@ -196,7 +196,7 @@ const PaysprintWallet = () => {
                             {verified.map((b) => <option key={b._id} value={b._id}>{b.bankName} · {String(b.accountNumber).slice(-4).padStart(8, '•')}</option>)}
                         </select>
                         <div className="grid grid-cols-2 gap-3">
-                            <input className={INPUT} type="number" min="1" step="0.01" placeholder="Amount" value={settle.amount} onChange={(e) => setSettle({ ...settle, amount: e.target.value })} required />
+                            <input className={INPUT} type="number" min={config?.limits.min ?? 100} max={config?.limits.max ?? 100000} step="1" placeholder="Amount" value={settle.amount} onChange={(e) => setSettle({ ...settle, amount: e.target.value })} required />
                             <select className={INPUT} value={settle.mode} onChange={(e) => setSettle({ ...settle, mode: e.target.value })}>
                                 <option value="IMPS">IMPS</option>
                                 <option value="NEFT">NEFT</option>
