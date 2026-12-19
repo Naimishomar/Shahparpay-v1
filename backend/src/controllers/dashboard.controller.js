@@ -1,6 +1,7 @@
 import Transaction from '../models/transaction.model.js';
 import mongoose from 'mongoose';
 import { retailerNetCommission } from '../utils/wallet.util.js';
+import { checkTransactionStatus as refreshTransactionStatus } from '../utils/transactionStatus.js';
 
 /**
  * Retailers are in India, and "today's earnings" has to mean their today. The
@@ -285,6 +286,13 @@ export const getRecentTransactions = async (req, res) => {
         const re = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
         query.$or = [
           'transactionId',
+          'metadata.providerTxnId',
+          'metadata.paysprintRef',
+          'metadata.fpTransactionId',
+          'metadata.operatorTxnId',
+          'metadata.orderId',
+          'metadata.apiResponse.data.transaction_id',
+          'metadata.apiResponse.data.txnid',
           'metadata.utr',
           'metadata.rrn',
           'metadata.mobile',
@@ -365,5 +373,32 @@ export const getRecentTransactions = async (req, res) => {
   } catch (error) {
     console.error('Fetch transactions error:', error);
     return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+/** Check one of the caller's pending transactions through its provider. */
+export const checkRecentTransactionStatus = async (req, res) => {
+  try {
+    const query = { transactionId: String(req.params.transactionId || '').slice(0, 80) };
+    if (req.user.role !== 'admin') query.userId = req.user.id;
+    const txn = await Transaction.findOne(query);
+    if (!txn) return res.status(404).json({ success: false, message: 'Transaction not found.' });
+
+    const result = await refreshTransactionStatus(txn);
+    return res.status(200).json({
+      success: true,
+      data: {
+        transactionId: txn.transactionId,
+        status: result.status,
+        checked: result.checked,
+        supported: result.supported,
+        message: result.message || (result.checked
+          ? `Latest provider status: ${result.status}.`
+          : 'This transaction is not pending or processing.'),
+      },
+    });
+  } catch (error) {
+    console.error('Transaction status check failed:', error.message);
+    return res.status(502).json({ success: false, message: 'Could not check this transaction status right now.' });
   }
 };

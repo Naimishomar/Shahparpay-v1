@@ -699,6 +699,32 @@ const askProvider = async (t) => {
   return null;
 };
 
+/** Read Icchhamati's own answer and statement lines for one saved transaction. */
+export const inspectIcchhamatiTransaction = async (t, statementCache = new Map()) => {
+  const day = new Date(new Date(t.createdAt).getTime() + 5.5 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
+  const refs = refsOf(t);
+  let statementPromise = statementCache.get(day);
+  if (!statementPromise) {
+    statementPromise = fetchDayStatement(day).then(({ entries }) => entries);
+    statementCache.set(day, statementPromise);
+  }
+  const [provider, dayEntries] = await Promise.all([
+    askProvider(t).catch((error) => ({ source: 'Status API', status: 'UNKNOWN', message: error.message })),
+    statementPromise.catch(() => null),
+  ]);
+  const statement = dayEntries === null
+    ? null
+    : dayEntries.filter((entry) =>
+        (entry.ref && refs.includes(String(entry.ref))) || pickMatch(entry, [t])
+      );
+  const principal = statement?.find((entry) => entry.role === 'principal');
+  const refund = statement?.find((entry) => entry.role === 'refund');
+  const status = provider?.status ?? (refund ? 'FAILED' : principal ? 'SUCCESS' : statement ? 'NOT_FOUND' : 'UNKNOWN');
+  return { provider, statement, principal, refund, status };
+};
+
 /**
  * GET /api/admin/icchhamati/status?q=<our id, Icchhamati id, RRN or UTR>
  * Our record, Icchhamati's status answer where it publishes one, and the
@@ -725,29 +751,8 @@ export const getStatusCheck = async (req, res) => {
         .status(404)
         .json({ success: false, message: 'No Shahparpay transaction has that reference.' });
 
-    const day = new Date(new Date(t.createdAt).getTime() + 5.5 * 60 * 60 * 1000)
-      .toISOString()
-      .slice(0, 10);
-    const refs = refsOf(t);
-    const [provider, statement] = await Promise.all([
-      askProvider(t).catch((e) => ({
-        source: 'Status API',
-        status: 'UNKNOWN',
-        message: e.message,
-      })),
-      fetchDayStatement(day)
-        .then(({ entries }) =>
-          entries.filter((e) => (e.ref && refs.includes(String(e.ref))) || pickMatch(e, [t]))
-        )
-        .catch(() => null),
-    ]);
-
-    // With no status API, a principal line on the statement is Icchhamati's answer.
-    const principal = statement?.find((e) => e.role === 'principal');
-    const refund = statement?.find((e) => e.role === 'refund');
-    const theirs =
-      provider?.status ??
-      (refund ? 'FAILED' : principal ? 'SUCCESS' : statement ? 'NOT_FOUND' : 'UNKNOWN');
+    const { provider, statement, principal, refund, status: theirs } =
+      await inspectIcchhamatiTransaction(t);
     const ours = ['APPROVED'].includes(t.status)
       ? 'SUCCESS'
       : CLOSED_BAD.includes(t.status)

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentType } from "react"
 import axios from "axios"
+import { toast } from "sonner"
 import {
     BarChart3, Building2, FileText, Fingerprint, IdCard, Receipt, Send, Smartphone, Wallet,
     ArrowDownLeft, ArrowUpRight, QrCode, Banknote, type LucideProps,
@@ -25,6 +26,10 @@ type Tx = any;
 export type ReportKind = "all" | "aeps" | "cashDeposit" | "dmt" | "payout" | "upiCashWithdrawal" | "pan" | "itr" | "recharge" | "bbps" | "collect";
 
 const m = (tx: Tx) => tx.metadata || {};
+const providerTxnIdOf = (tx: Tx) => {
+    const d = m(tx);
+    return String(d.providerTxnId || d.paysprintRef || d.fpTransactionId || d.operatorTxnId || d.orderId || d.apiResponse?.data?.transaction_id || d.apiResponse?.data?.txnid || "").trim();
+};
 const last4 = (v: unknown) => { const d = String(v ?? "").replace(/\D/g, ""); return d.length >= 4 ? d.slice(-4) : ""; };
 const join = (...parts: unknown[]) => parts.filter((p) => p !== undefined && p !== null && String(p).trim() !== "").join(" · ");
 
@@ -120,9 +125,34 @@ const TxnReport = ({ kind }: { kind: ReportKind }) => {
     const [search, setSearch] = useState("");
     const term = useDebounced(search.trim());
     const [selected, setSelected] = useState<Tx>(null);
+    const [checkingStatusFor, setCheckingStatusFor] = useState("");
     const [exporting, setExporting] = useState(false);
 
     const range = rangeOf(period, custom);
+
+    const checkStatus = async (tx: Tx) => {
+        const transactionId = String(tx?.transactionId || "");
+        if (!transactionId || checkingStatusFor) return;
+        setCheckingStatusFor(transactionId);
+        try {
+            const res = await axios.post(
+                `${API}/api/dashboard/transactions/${encodeURIComponent(transactionId)}/check-status`,
+                {},
+                { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } },
+            );
+            const result = res.data?.data;
+            if (result?.status) {
+                setRows((current: Tx[]) => current.map((row) => row.transactionId === transactionId ? { ...row, status: result.status } : row));
+                setSelected((current: Tx) => current?.transactionId === transactionId ? { ...current, status: result.status } : current);
+            }
+            if (result?.checked) toast.success(result.message || `Latest status: ${result.status}`);
+            else toast.info(result?.message || "Status is still pending.");
+        } catch (error: any) {
+            toast.error(error.response?.data?.message || "Could not check transaction status.");
+        } finally {
+            setCheckingStatusFor("");
+        }
+    };
 
     const paramsFor = (extra: Record<string, string>) => {
         const p = new URLSearchParams(extra);
@@ -155,7 +185,7 @@ const TxnReport = ({ kind }: { kind: ReportKind }) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [kind, page, status, term, range.start, range.end, period, custom.start, custom.end]);
 
-    const HEAD = ["Date", "Transaction ID", "Service", "Details", ...(isAdmin ? ["Outlet"] : []), "Amount", "Commission", "Status", "Reason"];
+    const HEAD = ["Date", "Shahparpay Transaction ID", "Provider Transaction ID", "Service", "Details", ...(isAdmin ? ["Outlet"] : []), "Amount", "Commission", "Status", "Reason"];
 
     /** Exports take every matching row, not just the page on screen. */
     const exportAll = async (to: "csv" | "pdf") => {
@@ -173,7 +203,7 @@ const TxnReport = ({ kind }: { kind: ReportKind }) => {
                 if (!res.data.hasMore) break;
             }
             const body = all.map((tx) => [
-                dateTimeOf(tx.createdAt), txnRef(tx), labelOf(tx), detailOf(tx),
+                dateTimeOf(tx.createdAt), tx.transactionId || "", providerTxnIdOf(tx), labelOf(tx), detailOf(tx),
                 ...(isAdmin ? [tx.userId?.businessName || tx.userId?.name || ""] : []),
                 plain(tx.amount), plain(tx.commissions?.retailerEarned), statusOf(tx).label || statusOf(tx).s, reasonOf(tx),
             ]);
@@ -193,7 +223,12 @@ const TxnReport = ({ kind }: { kind: ReportKind }) => {
 
     return (
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
-            <TransactionDetailModal tx={selected} onClose={() => setSelected(null)} />
+            <TransactionDetailModal
+                tx={selected}
+                onClose={() => setSelected(null)}
+                onCheckStatus={checkStatus}
+                checkingStatus={checkingStatusFor === selected?.transactionId}
+            />
             <ReportHeader
                 icon={<cfg.icon className="h-6 w-6" />}
                 title={cfg.title}
@@ -251,7 +286,8 @@ const Line = ({ tx, showOutlet, onOpen }: { tx: Tx; showOutlet: boolean; onOpen:
                 <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                     <span className="tabular-nums">{timeOf(tx.createdAt)}</span>
                     <span aria-hidden>·</span>
-                    <span className="font-mono">{txnRef(tx)}</span>
+                    <span className="font-mono">Our ID: {tx.transactionId || txnRef(tx)}</span>
+                    {providerTxnIdOf(tx) && <><span aria-hidden>Â·</span><span className="font-mono">Provider ID: {providerTxnIdOf(tx)}</span></>}
                     {showOutlet && tx.userId && <><span aria-hidden>·</span><span>{tx.userId.businessName || tx.userId.name}</span></>}
                     {bankBalance !== null && <><span aria-hidden>·</span><span className="tabular-nums">Bank bal {money(bankBalance)}</span></>}
                 </span>

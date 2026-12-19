@@ -3,6 +3,7 @@ import {
   getRetailerStats,
   getRecentTransactions,
   getCommissionByDay,
+  checkRecentTransactionStatus,
 } from '../controllers/dashboard.controller.js';
 import { authMiddlewares } from '../middlewares/auth.middleware.js';
 
@@ -17,6 +18,7 @@ const verifyRole = (role) => (req, res, next) => {
 
 router.get('/retailer', authMiddlewares, verifyRole('retailer'), getRetailerStats);
 router.get('/recent-transactions', authMiddlewares, getRecentTransactions);
+router.post('/transactions/:transactionId/check-status', authMiddlewares, checkRecentTransactionStatus);
 router.get('/commission-by-day', authMiddlewares, getCommissionByDay);
 
 export default router;

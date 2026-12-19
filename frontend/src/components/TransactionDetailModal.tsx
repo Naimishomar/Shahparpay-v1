@@ -1,7 +1,7 @@
 import { useRef } from "react"
 import html2canvas from "html2canvas-pro"
 import { jsPDF } from "jspdf"
-import { Download, Printer } from "lucide-react"
+import { Download, Printer, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 import logo from "../assets/logo.png"
 import ReceiptPrinter from "./ReceiptPrinter"
@@ -36,18 +36,25 @@ const statusTone = (s: string) =>
     s === "SUCCESS" ? "text-emerald-600" : /FAIL|REJECT/i.test(s) ? "text-rose-600" : "text-amber-600";
 
 /** Full detail of one wallet transaction, shared by every report that lists them. */
-const COPYABLE = new Set(["Txn ID", "Order ID", "RRN"]);
+const COPYABLE = new Set(["Shahparpay Transaction ID", "Provider Transaction ID", "Order ID", "RRN"]);
 
-const TransactionDetailModal = ({ tx, onClose }: { tx: any; onClose: () => void }) => {
+const TransactionDetailModal = ({ tx, onClose, onCheckStatus, checkingStatus = false }: {
+    tx: any;
+    onClose: () => void;
+    onCheckStatus?: (tx: any) => void;
+    checkingStatus?: boolean;
+}) => {
     const ref = useRef<HTMLDivElement>(null);
     if (!tx) return null;
 
     const m = tx.metadata || {};
     const id = txnRef(tx);
+    const providerTxnId = m.providerTxnId || m.paysprintRef || m.fpTransactionId || m.operatorTxnId || m.orderId || m.apiResponse?.data?.transaction_id || m.apiResponse?.data?.txnid;
     const status = tx.status || "UNKNOWN";
     const aadhaar = maskAadhaar(m.aadhaar || m.aadhar) || (m.aadhaarLast4 ? `XXXX-XXXX-${m.aadhaarLast4}` : "");
     const rows: [string, any][] = [
-        ["Txn ID", id],
+        ["Shahparpay Transaction ID", tx.transactionId || tx._id],
+        ["Provider Transaction ID", providerTxnId],
         ["Order ID", m.orderId],
         ["RRN", m.rrn || m.bankRRN || m.utr],
         ["Provider", m.apiProvider],
@@ -91,6 +98,16 @@ const TransactionDetailModal = ({ tx, onClose }: { tx: any; onClose: () => void 
             onClose={onClose}
             width="max-w-2xl"
             actions={<>
+                {onCheckStatus && ["PENDING", "PROCESSING"].includes(String(status).toUpperCase()) && (
+                    <button
+                        onClick={() => onCheckStatus(tx)}
+                        disabled={checkingStatus}
+                        className="flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:bg-slate-100 disabled:opacity-60"
+                    >
+                        <RefreshCw className={`h-4 w-4 ${checkingStatus ? "animate-spin" : ""}`} />
+                        {checkingStatus ? "Checking…" : "Check status"}
+                    </button>
+                )}
                 <button onClick={print} className="flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:bg-slate-100"><Printer className="h-4 w-4" /> Print</button>
                 <button onClick={download} className="flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:bg-slate-100"><Download className="h-4 w-4" /> Download PDF</button>
             </>}

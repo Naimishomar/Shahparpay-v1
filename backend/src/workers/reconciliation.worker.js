@@ -13,6 +13,8 @@ import { reconcileIcchhamatiPayout } from '../utils/icchhamatiPayout.js';
 import { reconcilePaysprintPayout } from '../utils/paysprintPayout.js';
 import { syncCollectionTransaction } from '../controllers/collect.controller.js';
 import { syncUpiCashWithdrawal } from '../utils/upiCashWithdrawal.js';
+import { reconcileIcchhamatiAepsFromStatement } from '../utils/transactionStatus.js';
+import { checkTransactionStatus } from '../utils/transactionStatus.js';
 import AepsWallet from '../models/aepsWallet.model.js';
 
 const isPaysprintRow = (txn) => txn.metadata?.provider === 'paysprint';
@@ -183,11 +185,9 @@ const resolveAepsDeposit = async (txn) => {
  * The main Reconciliation Job
  * Runs every 5 minutes
  */
-/** How long an unpaid payment link is still asked about. */
-const COLLECTION_WATCH_MS = 24 * 60 * 60 * 1000;
-
 /** Payouts younger than this are checked every minute; older ones ride the 5-minute pass below. */
 const PAYOUT_FAST_WATCH_MS = 24 * 60 * 60 * 1000;
+let pendingReconciliationRunning = false;
 
 /**
  * Icchhamati sends no callback for a payout, so the listing is the only way a
@@ -222,41 +222,27 @@ export const startReconciliationWorker = () => {
   );
 
   cron.schedule('*/5 * * * *', async () => {
+    if (pendingReconciliationRunning) return;
+    pendingReconciliationRunning = true;
     console.log('CRON: Running pending transactions check...');
 
     try {
       // Find transactions stuck in PROCESSING for more than 5 minutes
       const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
 
-      // Payment links sit in PENDING, not PROCESSING, until the gateway
-      // confirms — without the second clause the PG_COLLECTION branch below
-      // never runs and a paid link is only credited when the retailer reopens
-      // the Collect page.
-      //
-      // Most payment links are simply never paid, and each one costs a provider
-      // call per pass, so they are watched on a back-off: every pass for the
-      // first hour, then once an hour (the top-of-hour pass) for a day, then
-      // never. A link paid later still settles when the retailer opens Collect.
-      const topOfHour = new Date().getMinutes() < 5;
-      const collectionWindow = new Date(Date.now() - (topOfHour ? COLLECTION_WATCH_MS : 60 * 60 * 1000));
       const stuckTransactions = await Transaction.find({
-        $or: [
-          { status: 'PROCESSING' },
-          { status: 'PENDING', type: 'PG_COLLECTION', createdAt: { $gt: collectionWindow } },
-          // Past a week, one last check closes an unpaid link as expired (or credits a paid one).
-          { status: 'PENDING', type: 'PG_COLLECTION', createdAt: { $lt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) } },
-          // A UPI cash withdrawal QR lives 3 minutes; an unpaid one closes on its first
-          // check past 30 minutes, so the week only bounds a bank that never answers.
-          { status: 'PENDING', type: 'UPI_CASH_WITHDRAWAL', createdAt: { $gt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) } },
-        ],
+        status: { $in: ['PENDING', 'PROCESSING'] },
         createdAt: { $lt: fiveMinutesAgo },
-      });
+      })
+        .sort({ createdAt: 1 })
+        .limit(500);
 
       if (stuckTransactions.length === 0) {
         return;
       }
 
       console.log(`CRON: Found ${stuckTransactions.length} stuck transaction(s). Resolving...`);
+      const statementCache = new Map();
 
       for (const txn of stuckTransactions) {
         let finalStatus = 'PROCESSING';
@@ -285,6 +271,28 @@ export const startReconciliationWorker = () => {
         // an admin rather than being "refunded" money that was never debited.
         // DIRECT_PAYOUT (PaySprint, removed) left nothing pending; any straggler waits too.
         const NO_RECONCILER_TYPES = ['DMT', 'AADHAAR_PAY', 'MATM', 'DIRECT_PAYOUT'];
+
+        // Icchhamati publishes AEPS money movements on its wallet statement.
+        // Match exact service, amount and a narrow time window before crediting.
+        if (['AEPS_WITHDRAWAL', 'AEPS_DEPOSIT', 'AADHAAR_PAY'].includes(txn.type) && txn.metadata?.provider === 'icchhamati') {
+          try {
+            const resolved = await reconcileIcchhamatiAepsFromStatement(txn, statementCache);
+            console.log(`CRON: Icchhamati AEPS ${txn.transactionId} is ${resolved}.`);
+          } catch (error) {
+            console.error(`CRON: Icchhamati AEPS statement check failed for ${txn.transactionId}:`, error.message);
+          }
+          continue;
+        }
+
+        if (txn.type === 'MATM' && txn.metadata?.provider === 'paysprint') {
+          try {
+            const result = await checkTransactionStatus(txn);
+            console.log(`CRON: PaySprint MATM ${txn.transactionId} is ${result.status}.`);
+          } catch (error) {
+            console.error(`CRON: PaySprint MATM status check failed for ${txn.transactionId}:`, error.message);
+          }
+          continue;
+        }
 
         // DMT and Trade wallet settlement paid by Icchhamati's /beneficiary-payout:
         // the payout listing is their status. Only a definite SUCCESS / FAILED
@@ -385,9 +393,10 @@ export const startReconciliationWorker = () => {
           );
           continue;
         } else {
-          // For local-only transactions or unimplemented API checks, default to failed to prevent money lock forever.
-          // Ideally, every type should have a verification function.
-          finalStatus = 'FAILED';
+          // A missing provider checker is not proof of failure. Leave the row
+          // open and visible for an operator instead of refunding blindly.
+          console.log(`CRON: Skipping ${txn.transactionId} (${txn.type}) — no reconciler wired yet.`);
+          continue;
         }
 
         if (finalStatus !== 'PROCESSING') {
@@ -403,6 +412,8 @@ export const startReconciliationWorker = () => {
       }
     } catch (error) {
       console.error('CRON Error during reconciliation:', error);
+    } finally {
+      pendingReconciliationRunning = false;
     }
   });
 };
