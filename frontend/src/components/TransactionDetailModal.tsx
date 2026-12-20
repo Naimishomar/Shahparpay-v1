@@ -36,7 +36,7 @@ const statusTone = (s: string) =>
     s === "SUCCESS" ? "text-emerald-600" : /FAIL|REJECT/i.test(s) ? "text-rose-600" : "text-amber-600";
 
 /** Full detail of one wallet transaction, shared by every report that lists them. */
-const COPYABLE = new Set(["Shahparpay Transaction ID", "Provider Transaction ID", "Order ID", "RRN"]);
+const COPYABLE = new Set(["Shahparpay Transaction ID", "Provider Transaction ID", "Icchhamati Portal ID", "Order ID", "RRN"]);
 
 const TransactionDetailModal = ({ tx, onClose, onCheckStatus, checkingStatus = false }: {
     tx: any;
@@ -55,6 +55,7 @@ const TransactionDetailModal = ({ tx, onClose, onCheckStatus, checkingStatus = f
     const rows: [string, any][] = [
         ["Shahparpay Transaction ID", tx.transactionId || tx._id],
         ["Provider Transaction ID", providerTxnId],
+        ["Icchhamati Portal ID", m.icchhamatiTxnId],
         ["Order ID", m.orderId],
         ["RRN", m.rrn || m.bankRRN || m.utr],
         ["Provider", m.apiProvider],

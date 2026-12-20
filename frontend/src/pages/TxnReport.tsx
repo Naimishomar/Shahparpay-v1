@@ -30,6 +30,7 @@ const providerTxnIdOf = (tx: Tx) => {
     const d = m(tx);
     return String(d.providerTxnId || d.paysprintRef || d.fpTransactionId || d.operatorTxnId || d.orderId || d.apiResponse?.data?.transaction_id || d.apiResponse?.data?.txnid || "").trim();
 };
+const icchhamatiTxnIdOf = (tx: Tx) => String(m(tx).icchhamatiTxnId || "").trim();
 const last4 = (v: unknown) => { const d = String(v ?? "").replace(/\D/g, ""); return d.length >= 4 ? d.slice(-4) : ""; };
 const join = (...parts: unknown[]) => parts.filter((p) => p !== undefined && p !== null && String(p).trim() !== "").join(" · ");
 
@@ -185,7 +186,7 @@ const TxnReport = ({ kind }: { kind: ReportKind }) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [kind, page, status, term, range.start, range.end, period, custom.start, custom.end]);
 
-    const HEAD = ["Date", "Shahparpay Transaction ID", "Provider Transaction ID", "Service", "Details", ...(isAdmin ? ["Outlet"] : []), "Amount", "Commission", "Status", "Reason"];
+    const HEAD = ["Date", "Shahparpay Transaction ID", "Provider Transaction ID", "Icchhamati Portal ID", "Service", "Details", ...(isAdmin ? ["Outlet"] : []), "Amount", "Commission", "Status", "Reason"];
 
     /** Exports take every matching row, not just the page on screen. */
     const exportAll = async (to: "csv" | "pdf") => {
@@ -203,7 +204,7 @@ const TxnReport = ({ kind }: { kind: ReportKind }) => {
                 if (!res.data.hasMore) break;
             }
             const body = all.map((tx) => [
-                dateTimeOf(tx.createdAt), tx.transactionId || "", providerTxnIdOf(tx), labelOf(tx), detailOf(tx),
+                dateTimeOf(tx.createdAt), tx.transactionId || "", providerTxnIdOf(tx), icchhamatiTxnIdOf(tx), labelOf(tx), detailOf(tx),
                 ...(isAdmin ? [tx.userId?.businessName || tx.userId?.name || ""] : []),
                 plain(tx.amount), plain(tx.commissions?.retailerEarned), statusOf(tx).label || statusOf(tx).s, reasonOf(tx),
             ]);
@@ -288,6 +289,7 @@ const Line = ({ tx, showOutlet, onOpen }: { tx: Tx; showOutlet: boolean; onOpen:
                     <span aria-hidden>·</span>
                     <span className="font-mono">Our ID: {tx.transactionId || txnRef(tx)}</span>
                     {providerTxnIdOf(tx) && <><span aria-hidden>Â·</span><span className="font-mono">Provider ID: {providerTxnIdOf(tx)}</span></>}
+                    {icchhamatiTxnIdOf(tx) && <><span aria-hidden>Â·</span><span className="font-mono">Icchhamati ID: {icchhamatiTxnIdOf(tx)}</span></>}
                     {showOutlet && tx.userId && <><span aria-hidden>·</span><span>{tx.userId.businessName || tx.userId.name}</span></>}
                     {bankBalance !== null && <><span aria-hidden>·</span><span className="tabular-nums">Bank bal {money(bankBalance)}</span></>}
                 </span>
