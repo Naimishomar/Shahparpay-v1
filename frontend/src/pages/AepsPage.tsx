@@ -6,7 +6,9 @@ import IcchhamatiAEPS from './IcchhamatiAEPS';
 /** AEPS on the one provider the admin put the retailer on. */
 const AepsPage = () => {
     const { user } = useAuth();
-    return usesAepsProvider(user, 'paysprint') ? <AEPS /> : <IcchhamatiAEPS />;
+    return usesAepsProvider(user, 'paysprint') || usesAepsProvider(user, 'fingpay')
+        ? <AEPS />
+        : <IcchhamatiAEPS />;
 };
 
 export default AepsPage;
