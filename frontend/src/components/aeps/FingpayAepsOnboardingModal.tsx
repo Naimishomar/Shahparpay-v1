@@ -72,7 +72,7 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
     finally { setBusy(false); }
   };
   const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((value) => ({ ...value, [key]: event.target.value }));
-  const field = (key: keyof typeof form, label: string, type = 'text') => <label className="grid gap-1 text-sm"><span>{label}</span><input className="rounded-lg border bg-background px-3 py-2" value={form[key]} onChange={set(key)} type={type} /></label>;
+  const field = (key: keyof typeof form, label: string, type = 'text') => <label className="grid min-w-0 gap-1 text-sm"><span className="min-w-0">{label}</span><input className="w-full min-w-0 max-w-full rounded-lg border bg-background px-3 py-2" value={form[key]} onChange={set(key)} type={type} /></label>;
   const chooseImage = (key: keyof typeof images) => async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -81,7 +81,7 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
     if (file.size > 5 * 1024 * 1024) { setError('Each Fingpay document image must be 5 MB or smaller.'); return; }
     setImages((value) => ({ ...value, [key]: file }));
   };
-  const imageField = (key: keyof typeof images, label: string) => <label className="grid gap-1 text-sm"><span>{label} (image, max 5 MB)</span><input type="file" accept="image/*" onChange={chooseImage(key)} className="rounded-lg border bg-background px-3 py-2" />{images[key] && <span className="text-xs text-muted-foreground">Selected: {images[key]?.name}</span>}</label>;
+  const imageField = (key: keyof typeof images, label: string) => <label className="grid min-w-0 gap-1 text-sm"><span className="min-w-0">{label} (image, max 5 MB)</span><input type="file" accept="image/*" onChange={chooseImage(key)} className="w-full min-w-0 max-w-full rounded-lg border bg-background px-3 py-2 text-xs" />{images[key] && <span className="break-all text-xs text-muted-foreground">Selected: {images[key]?.name}</span>}</label>;
   const registerMerchant = async () => {
     const payload = new FormData();
     Object.entries(form).forEach(([key, value]) => payload.append(key, value));
@@ -99,15 +99,15 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
   };
   const currentStep = step === 'ready' && !status?.isDailyAuthDoneToday ? 'twofa' : step;
 
-  return <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 p-2 sm:items-center sm:p-5">
-    <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl border bg-background p-5 shadow-2xl">
+  return <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-hidden bg-black/50 p-2 sm:items-center sm:p-5">
+    <div className="no-scrollbar max-h-[92dvh] w-full min-w-0 max-w-xl overflow-x-hidden overflow-y-auto rounded-2xl border bg-background p-5 shadow-2xl">
       <div className="mb-4 flex items-center justify-between"><div><h2 className="text-lg font-semibold">{currentStep === 'register' ? 'Fingpay merchant registration' : currentStep === 'ekyc' ? 'Fingpay eKYC' : currentStep === 'ekyc_biometric' ? 'Complete merchant eKYC' : currentStep === 'twofa' ? 'Fingpay daily login' : 'Fingpay AEPS ready'}</h2><p className="text-sm text-muted-foreground">Fingpay direct AEPS onboarding</p></div><button onClick={onClose} className="rounded-lg p-2" aria-label="Close"><X size={18} /></button></div>
-      {currentStep === 'register' ? <div className="grid gap-3 sm:grid-cols-2">
+      {currentStep === 'register' ? <div className="grid min-w-0 gap-3 sm:grid-cols-2">
         {field('merchantLoginId', 'Merchant login ID')}{field('merchantLoginPin', 'Merchant PIN', 'password')}
         {field('shopAddress', 'Shop address')}{field('city', 'City')}{field('district', 'District')}
-        <label className="grid gap-1 text-sm"><span>State</span><select className="rounded-lg border bg-background px-3 py-2" value={form.stateCode} onChange={(event) => { const row = states.find((item) => item.code === event.target.value); setForm((value) => ({ ...value, state: row?.label || '', stateCode: event.target.value })); }}><option value="">Select Fingpay state</option>{states.map((row) => <option key={row.code} value={row.code}>{row.label}</option>)}</select></label>
+        <label className="grid min-w-0 gap-1 text-sm"><span>State</span><select className="w-full min-w-0 max-w-full rounded-lg border bg-background px-3 py-2" value={form.stateCode} onChange={(event) => { const row = states.find((item) => item.code === event.target.value); setForm((value) => ({ ...value, state: row?.label || '', stateCode: event.target.value })); }}><option value="">Select Fingpay state</option>{states.map((row) => <option key={row.code} value={row.code}>{row.label}</option>)}</select></label>
         {field('pincode', 'Shop pincode', 'number')}
-        <label className="grid gap-1 text-sm"><span>Aadhaar-linked bank (also used for settlement)</span><select className="rounded-lg border bg-background px-3 py-2" value={form.bankIIN} onChange={(event) => { const bank = banks.find((row) => row.iinno === event.target.value); setForm((value) => ({ ...value, bankIIN: event.target.value, bankName: bank?.bankName || '' })); }}><option value="">Select bank from Fingpay IIN list</option>{banks.map((row) => <option key={row.iinno} value={row.iinno}>{row.bankName}</option>)}</select></label>
+        <label className="grid min-w-0 gap-1 text-sm"><span className="min-w-0">Aadhaar-linked bank (also used for settlement)</span><select className="w-full min-w-0 max-w-full rounded-lg border bg-background px-3 py-2" value={form.bankIIN} onChange={(event) => { const bank = banks.find((row) => row.iinno === event.target.value); setForm((value) => ({ ...value, bankIIN: event.target.value, bankName: bank?.bankName || '' })); }}><option value="">Select bank from Fingpay IIN list</option>{banks.map((row) => <option key={row.iinno} value={row.iinno}>{row.bankName}</option>)}</select></label>
         {field('accountNumber', 'Account number', 'number')}
         {field('ifsc', 'IFSC')}{field('branch', 'Bank branch')}{field('accountName', 'Account holder name')}
         {imageField('merchantPanImage', 'Merchant PAN card')}{imageField('maskedAadharImage', 'Masked Aadhaar card')}{imageField('backgroundImageOfShop', 'Shop front photo')}
