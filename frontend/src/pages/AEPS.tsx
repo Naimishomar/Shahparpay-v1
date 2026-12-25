@@ -4,6 +4,7 @@ import { Fingerprint, Clock, CheckCircle2, XCircle, RefreshCcw, ShieldCheck, Key
 import logo from "../assets/logo.png";
 import MerchantKycModal from "../components/MerchantKycModal";
 import DailyAuthModal from "../components/DailyAuthModal";
+import FingpayAepsOnboardingModal from "../components/aeps/FingpayAepsOnboardingModal";
 import { useAuth } from "../context/AuthContext";
 import axios from "axios";
 import { toast } from "sonner";
@@ -37,6 +38,7 @@ const AEPS_TABS = [
     { key: 'cash_deposit', label: 'Cash Deposit', icon: CreditCard, hint: "Deposit cash into the customer's Aadhaar-linked bank account. Paid from your AEPS Wallet." },
     // { key: 'aadhaar_pay', label: 'Aadhaar Pay', icon: CreditCard },
 ] as const;
+const FINGPAY_AADHAAR_PAY_TAB = { key: 'aadhaar_pay', label: 'Aadhaar Pay', icon: CreditCard, hint: "Accept a payment from the customer's Aadhaar-linked bank account." } as const;
 
 const numberToWords = (num: string | number) => {
     const a = ['', 'One ', 'Two ', 'Three ', 'Four ', 'Five ', 'Six ', 'Seven ', 'Eight ', 'Nine ', 'Ten ', 'Eleven ', 'Twelve ', 'Thirteen ', 'Fourteen ', 'Fifteen ', 'Sixteen ', 'Seventeen ', 'Eighteen ', 'Nineteen '];
@@ -83,6 +85,7 @@ const AEPS = () => {
     const navigate = useNavigate();
     const { location } = useLocationContext();
     const actualMerchantCode = user?.retailerId || user?.distributorId || user?.adminId || "";
+    const isFingpay = user?.aepsProvider === 'fingpay';
     // UI State
     const [activeTab, setActiveTab] = useState("balance_enquiry");
     const [selectedDevice, setSelectedDevice] = useState("mantra");
@@ -117,7 +120,11 @@ const AEPS = () => {
     const [failureData, setFailureData] = useState<any>(null);
     const [showKycModal, setShowKycModal] = useState(false);
     const [showDailyAuthModal, setShowDailyAuthModal] = useState(false);
+    const [fingpayStatus, setFingpayStatus] = useState<any>(null);
+    const [statusRefresh, setStatusRefresh] = useState(0);
     const [receiptData, setReceiptData] = useState<any>(null);
+    const [pendingFingpayTransactionId, setPendingFingpayTransactionId] = useState('');
+    const [checkingFingpayStatus, setCheckingFingpayStatus] = useState(false);
 
     // Merchant DB Tracker State
     const [merchantCode, setMerchantCode] = useState(actualMerchantCode);
@@ -134,15 +141,18 @@ const AEPS = () => {
     useEffect(() => {
         if (!merchantCode) return;
         setIsLoadingStatus(true);
-        let url = `${import.meta.env.VITE_BACKEND_URL}/api/aeps/merchant-status?merchantcode=${merchantCode}`;
-        if (selectedPipe) url += `&pipe=${selectedPipe}`;
+        let url = isFingpay
+            ? `${import.meta.env.VITE_BACKEND_URL}/api/aeps/fingpay/status`
+            : `${import.meta.env.VITE_BACKEND_URL}/api/aeps/merchant-status?merchantcode=${merchantCode}`;
+        if (!isFingpay && selectedPipe) url += `&pipe=${selectedPipe}`;
         
-        fetch(url)
+        fetch(url, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } })
             .then(res => res.json())
             .then(data => {
                 if (data.success && data.data) {
+                    if (isFingpay) setFingpayStatus(data.data);
                     setMerchantStatus(data.data);
-                    if (!selectedPipe && data.data.activePipes && data.data.activePipes.length > 0) {
+                    if (!isFingpay && !selectedPipe && data.data.activePipes && data.data.activePipes.length > 0) {
                         setSelectedPipe(data.data.activePipes[0]);
                     }
                     // AEPS onboarding is required only when the retailer opens AEPS.
@@ -156,7 +166,7 @@ const AEPS = () => {
             })
             .catch(err => console.error("Failed to fetch merchant status", err))
             .finally(() => setIsLoadingStatus(false));
-    }, [merchantCode, selectedPipe, user?.role]);
+    }, [merchantCode, selectedPipe, user?.role, isFingpay, statusRefresh]);
     
     // Biometric Capture State
     const [pidData, setPidData] = useState<string | null>(null);
@@ -189,7 +199,9 @@ const AEPS = () => {
     useEffect(() => {
         const fetchBanks = async () => {
             try {
-                const res = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/aeps/banks`);
+                const res = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/aeps/${isFingpay ? 'fingpay/' : ''}banks`, {
+                    headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+                });
                 const data = await res.json();
                 if (data.success && data.data) {
                     const popularBanks = [
@@ -226,7 +238,7 @@ const AEPS = () => {
             }
         };
         fetchBanks();
-    }, []);
+    }, [isFingpay]);
 
     const [recentTransactions, setRecentTransactions] = useState<any[]>([]);
     useEffect(() => {
@@ -269,7 +281,7 @@ const AEPS = () => {
 
         // AEPS transaction OTP is required only for withdrawals above ₹4000.
         // The customer's OTP must be embedded in the captured PID block.
-        if (activeTab === 'cash_withdrawal' && Number(amount) > AEPS_OTP_THRESHOLD) {
+        if ((activeTab === 'cash_withdrawal' || (isFingpay && activeTab === 'aadhaar_pay')) && Number(amount) > AEPS_OTP_THRESHOLD) {
             if (!otpSent || !otp || !otpRefId) {
                 toast.error("Please send the AEPS transaction OTP and enter it before scanning the customer's fingerprint.");
                 return;
@@ -286,7 +298,7 @@ const AEPS = () => {
             // gets bound inside the captured PID data (required only for
             // withdrawals > ₹4000). WADH is intentionally NOT sent for AEPS
             // transactions (see rdService.ts).
-            const otpValue = (activeTab === 'cash_withdrawal' && Number(amount) > AEPS_OTP_THRESHOLD && otp) ? otp : undefined;
+            const otpValue = ((activeTab === 'cash_withdrawal' || (isFingpay && activeTab === 'aadhaar_pay')) && Number(amount) > AEPS_OTP_THRESHOLD && otp) ? otp : undefined;
             const { pidData: capturedPid } = await captureBiometric({ otp: otpValue, device: selectedDevice as DeviceBrand });
             setPidData(capturedPid);
         } catch (error) {
@@ -300,7 +312,7 @@ const AEPS = () => {
     };
 
     const handleSendOtp = async () => {
-        if (activeTab !== 'cash_withdrawal') return;
+        if (activeTab !== 'cash_withdrawal' && !(isFingpay && activeTab === 'aadhaar_pay')) return;
         if (!aadhaarNo || !bankName || !mobileNo) {
             toast.error("Please fill Aadhaar Number, Bank Name, and Mobile Number before sending OTP.");
             return;
@@ -316,7 +328,8 @@ const AEPS = () => {
                 (b.bankName || "").toLowerCase() === bankName.toLowerCase() || 
                 (b.bank_name || "").toLowerCase() === bankName.toLowerCase()
             );
-            const actualIIN = selectedBankObj?.iinno || selectedBankObj?.bank_iin || '607152';
+            const actualIIN = selectedBankObj?.iinno || selectedBankObj?.bank_iin || selectedBankObj?.bankIIN || '';
+            if (!actualIIN) { toast.error('Select a bank with a valid IIN.'); return; }
 
             const payload: any = {
                 latitude: location?.latitude?.toString(),
@@ -325,6 +338,7 @@ const AEPS = () => {
                 bankIIN: actualIIN,
                 mobileNumber: mobileNo,
                 amount: Number(amount),
+                ...(isFingpay ? { aepsType: activeTab === 'cash_withdrawal' ? 'CW' : 'M' } : {}),
                 pipe: selectedPipe
             };
             // Reuse the reference on resend so we don't leave orphaned PENDING transactions
@@ -332,7 +346,7 @@ const AEPS = () => {
 
             const token = localStorage.getItem('token');
             const res = await axios.post(
-                `${import.meta.env.VITE_BACKEND_URL}/api/aeps/initiate-otp`,
+                `${import.meta.env.VITE_BACKEND_URL}/api/aeps/${isFingpay ? 'fingpay/txn-otp' : 'initiate-otp'}`,
                 payload,
                 { headers: { Authorization: `Bearer ${token}` } }
             );
@@ -356,9 +370,13 @@ const AEPS = () => {
     };
 
     const handleSubmit = async () => {
+        if (isFingpay && pendingFingpayTransactionId) {
+            toast.error('Check the pending Fingpay transaction status before starting another transaction.');
+            return;
+        }
         const isBalanceEnquiry = activeTab === 'balance_enquiry';
 
-        if (!aadhaarNo || !bankName || (!isBalanceEnquiry && !mobileNo)) {
+        if (!aadhaarNo || !bankName || ((!isBalanceEnquiry || isFingpay) && !mobileNo)) {
             toast.error("Please fill all required fields.");
             return;
         }
@@ -370,12 +388,12 @@ const AEPS = () => {
         // Zod validation for 12 digit Aadhaar and 10 digit Mobile
         const validationSchema = z.object({
             aadhaarNo: z.string().regex(/^\d{12}$/, "Aadhaar number must be exactly 12 digits."),
-            ...(isBalanceEnquiry ? {} : {
+            ...((isBalanceEnquiry && !isFingpay) ? {} : {
                 mobileNo: z.string().regex(/^\d{10}$/, "Mobile number must be exactly 10 digits.")
             })
         });
 
-        const validationResult = validationSchema.safeParse({ aadhaarNo, ...(isBalanceEnquiry ? {} : { mobileNo }) });
+        const validationResult = validationSchema.safeParse({ aadhaarNo, ...((isBalanceEnquiry && !isFingpay) ? {} : { mobileNo }) });
         if (!validationResult.success) {
             toast.error(validationResult.error.issues[0].message);
             return;
@@ -396,7 +414,8 @@ const AEPS = () => {
                 (b.bankName || "").toLowerCase() === bankName.toLowerCase() || 
                 (b.bank_name || "").toLowerCase() === bankName.toLowerCase()
             );
-            const actualIIN = selectedBankObj?.iinno || selectedBankObj?.bank_iin || '607152';
+            const actualIIN = selectedBankObj?.iinno || selectedBankObj?.bank_iin || selectedBankObj?.bankIIN || '';
+            if (!actualIIN) { toast.error('Select a bank with a valid IIN.'); return; }
 
             const apiPayload: any = {
                 latitude: location?.latitude?.toString(),
@@ -406,7 +425,7 @@ const AEPS = () => {
                 pidData: pidData,
                 bankName: bankName,
                 customerName: name,
-                pipe: selectedPipe
+                ...(isFingpay ? {} : { pipe: selectedPipe })
             };
 
             if (!isBalanceEnquiry) {
@@ -417,7 +436,31 @@ const AEPS = () => {
             const token = localStorage.getItem('token');
             const config = { headers: { Authorization: `Bearer ${token}` } };
 
-            if (activeTab === 'balance_enquiry') {
+            if (isFingpay) {
+                if (!merchantStatus.isMerchantKycComplete || !merchantStatus.isDailyAuthDoneToday) {
+                    toast.error('Complete Fingpay merchant eKYC and today’s biometric login first.');
+                    setShowKycModal(!merchantStatus.isMerchantKycComplete);
+                    setShowDailyAuthModal(merchantStatus.isMerchantKycComplete && !merchantStatus.isDailyAuthDoneToday);
+                    setLoading(false);
+                    return;
+                }
+                const typeByTab: Record<string, string> = { cash_withdrawal: 'CW', balance_enquiry: 'BE', mini_statement: 'MS', aadhaar_pay: 'M', cash_deposit: 'CD' };
+                if (['cash_withdrawal', 'aadhaar_pay', 'cash_deposit'].includes(activeTab)) apiPayload.amount = Number(amount);
+                if (['cash_withdrawal', 'aadhaar_pay'].includes(activeTab) && Number(amount) > AEPS_OTP_THRESHOLD) {
+                    if (!otpSent || !otp || !otpRefId || !otpTxnReference) {
+                        toast.error(`Fingpay Aadhaar OTP is mandatory above ₹${AEPS_OTP_THRESHOLD}. Send OTP and enter it.`);
+                        setLoading(false);
+                        return;
+                    }
+                    apiPayload.txnOtpRequestId = otpRefId;
+                    apiPayload.referenceNo = otpTxnReference;
+                    apiPayload.customerOtp = otp;
+                }
+                apiPayload.aepsType = typeByTab[activeTab];
+                apiPayload.customerMobile = mobileNo;
+                apiPayload.deviceIMEI = fingpayStatus?.deviceIMEI;
+                res = await axios.post(`${import.meta.env.VITE_BACKEND_URL}/api/aeps/fingpay/transaction`, apiPayload, config);
+            } else if (activeTab === 'balance_enquiry') {
                 // PaySprint rejects BE without today's 2FA too (response_code 23).
                 if (!merchantStatus.isDailyAuthDoneToday) {
                     toast.error("Daily Biometric Authentication is required. Please complete it now.");
@@ -478,7 +521,11 @@ const AEPS = () => {
 
             const result = res.data;
             
-            if (result.success) {
+            if (isFingpay && result.status === 'PROCESSING') {
+                setPendingFingpayTransactionId(result.data?.referenceNo || '');
+                setFailureData({ title: 'Transaction processing', message: result.message || 'Fingpay is still processing this transaction. Check its status before retrying.', paysprintMessage: result.message || 'Do not retry this transaction.', rrn: result.data?.bankRRN || 'Pending', stan: result.data?.fpTransactionId || 'Pending', aadhaarNo: '********' + (aadhaarNo.slice(-4) || ''), bankName: bankName.toUpperCase(), txnAmount: amount || '0.00', mobileNo, dateTime: new Date().toLocaleString() });
+                setShowFailureModal(true);
+            } else if (result.success) {
                 const data = {
                     agentName: user?.name || 'Agent',
                     agentMobile: user?.contactNumber || '', 
@@ -491,9 +538,9 @@ const AEPS = () => {
                     message: 'SUCCESS',
                     mobileNo: mobileNo || '',
                     txnStatus: 'SUCCESS',
-                    rrn: result.data?.rrn || result.data?.bankrrn || result.data?.data?.rrn || 'N/A',
+                    rrn: result.data?.rrn || result.data?.bankrrn || result.data?.bankRRN || result.data?.data?.rrn || 'N/A',
                     stan: result.data?.stan || result.data?.ackno || result.data?.data?.stan || 'N/A',
-                    ministatementlist: result.data?.ministatement || []
+                    ministatementlist: result.data?.miniStatement || result.data?.ministatement || result.data?.data?.ministatement || []
                 };
                 setReceiptData(data);
                 setShowReceiptModal(true);
@@ -546,6 +593,27 @@ const AEPS = () => {
         }
     };
 
+    const checkFingpayStatus = async () => {
+        if (!pendingFingpayTransactionId || checkingFingpayStatus) return;
+        setCheckingFingpayStatus(true);
+        try {
+            const res = await axios.post(`${import.meta.env.VITE_BACKEND_URL}/api/aeps/fingpay/transaction/status`, { transactionId: pendingFingpayTransactionId }, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
+            const status = res.data?.status || res.data?.data?.status;
+            if (status === 'SUCCESS') {
+                setPendingFingpayTransactionId('');
+                setShowFailureModal(false);
+                toast.success('Fingpay transaction confirmed successful.');
+                setStatusRefresh((value) => value + 1);
+            } else if (status === 'FAILED') {
+                setPendingFingpayTransactionId('');
+                setFailureData((prev: any) => ({ ...prev, title: 'Transaction failed', message: res.data?.message || prev?.message, paysprintMessage: res.data?.message || prev?.message }));
+                toast.error(res.data?.message || 'Fingpay confirmed transaction failure.');
+            } else toast.info(res.data?.message || 'Fingpay status is still pending. Check again later.');
+        } catch (error: any) {
+            toast.error(error?.response?.data?.message || 'Could not check Fingpay transaction status.');
+        } finally { setCheckingFingpayStatus(false); }
+    };
+
     return (
         <div className="flex flex-col gap-6 w-full animate-in fade-in slide-in-from-bottom-2 duration-200">
             {/* Hero: title, daily auth status, service tabs */}
@@ -575,7 +643,10 @@ const AEPS = () => {
                             </div>
                         ) : (
                             <button
-                                onClick={() => setShowDailyAuthModal(true)}
+                                onClick={() => {
+                                    if (isFingpay && !merchantStatus.isMerchantKycComplete) setShowKycModal(true);
+                                    else setShowDailyAuthModal(true);
+                                }}
                                 className="flex items-center gap-2 self-start sm:self-auto rounded-full bg-amber-500/10 px-4 py-2 text-sm font-semibold text-amber-700 dark:text-amber-400 ring-1 ring-amber-500/30 hover:bg-amber-500/20"
                                 title="Daily 2FA Authentication Needed"
                             >
@@ -590,7 +661,7 @@ const AEPS = () => {
                     </div>
 
                     <div className="flex gap-1 overflow-x-auto no-scrollbar rounded-2xl border bg-background/60 backdrop-blur p-1.5 w-full md:w-max">
-                        {AEPS_TABS.map(({ key, label, icon: Icon }) => (
+                        {[...AEPS_TABS, ...(isFingpay && fingpayStatus?.aadhaarPayEnabled ? [FINGPAY_AADHAAR_PAY_TAB] : [])].map(({ key, label, icon: Icon }) => (
                             <button
                                 key={key}
                                 onClick={() => { invalidateOtp(); setActiveTab(key); }}
@@ -665,7 +736,7 @@ const AEPS = () => {
                                 className={`${INPUT} pl-10`}
                             >
                                 <option value="">Choose Your Bank</option>
-                                {(dynamicBanks.length > 0 ? dynamicBanks : banks).map((b: any) => {
+                    {(dynamicBanks.length > 0 ? dynamicBanks : banks).map((b: any) => {
                                     const bName = b.displayName || b.name || b.bankName || b.bank_name;
                                     const optionValue = b.name || b.bankName || b.bank_name || bName;
                                     return (
@@ -678,7 +749,7 @@ const AEPS = () => {
                             </div>
                         </div>
 
-                        {activeTab !== 'balance_enquiry' && (
+                        {(activeTab !== 'balance_enquiry' || isFingpay) && (
                             <div className="flex flex-col gap-1.5">
                                 <label className="text-sm font-medium text-foreground">Mobile Number</label>
                                 <div className="relative">
@@ -757,12 +828,12 @@ const AEPS = () => {
                                 </div>
 
                                 {/* AEPS Transaction OTP - required only for withdrawals > ₹4000 */}
-                                {activeTab === 'cash_withdrawal' && Number(amount) > AEPS_OTP_THRESHOLD && (
+                                {(activeTab === 'cash_withdrawal' || (isFingpay && activeTab === 'aadhaar_pay')) && Number(amount) > AEPS_OTP_THRESHOLD && (
                                     <div className="flex flex-col gap-2 mt-3 rounded-xl border bg-background/50 p-4">
                                         <div className="flex items-center justify-between gap-2">
                                             <label className="text-sm font-semibold text-foreground flex items-center gap-1.5">
                                                 <KeyRound size={14} className="text-muted-foreground" />
-                                                AEPS Transaction OTP
+                                                {isFingpay && activeTab === 'aadhaar_pay' ? 'Aadhaar Pay OTP' : 'AEPS Transaction OTP'}
                                             </label>
                                             <button
                                                 type="button"
@@ -786,7 +857,7 @@ const AEPS = () => {
                                                     className={`${INPUT} text-center tracking-[0.4em] font-bold`}
                                                 />
                                                 <p className="text-[11px] text-muted-foreground">
-                                                    The OTP is bound to the customer's fingerprint capture and is required by the bank for this withdrawal.
+                                                    The OTP is bound to the customer's fingerprint capture and is required by the bank for this transaction.
                                                 </p>
                                             </>
                                         )}
@@ -805,7 +876,7 @@ const AEPS = () => {
                     {(() => {
                         const needsAmount = activeTab === 'cash_withdrawal' || activeTab === 'cash_deposit' || activeTab === 'aadhaar_pay';
                         const steps = [
-                            { label: 'Customer details', done: /^\d{12}$/.test(aadhaarNo) && (activeTab === 'balance_enquiry' || /^\d{10}$/.test(mobileNo)) && (!needsAmount || Number(amount) > 0) },
+                            { label: 'Customer details', done: /^\d{12}$/.test(aadhaarNo) && ((activeTab === 'balance_enquiry' && !isFingpay) || /^\d{10}$/.test(mobileNo)) && (!needsAmount || Number(amount) > 0) },
                             { label: 'Bank selected', done: !!bankName },
                             { label: 'Fingerprint', done: !!pidData },
                         ];
@@ -888,7 +959,7 @@ const AEPS = () => {
                         }} className="flex-1 rounded-xl border py-3 font-medium hover:bg-black/5 dark:hover:bg-white/5">
                             Clear
                         </button>
-                        <button onClick={handleSubmit} disabled={loading || !pidData} className={`flex-[2] rounded-xl py-3 font-bold disabled:opacity-50 disabled:shadow-none ${ACTIVE_BUTTON}`}>
+                        <button onClick={handleSubmit} disabled={loading || !pidData || (isFingpay && !!pendingFingpayTransactionId)} className={`flex-[2] rounded-xl py-3 font-bold disabled:opacity-50 disabled:shadow-none ${ACTIVE_BUTTON}`}>
                             {loading ? <RefreshCcw className="animate-spin mx-auto" size={20} /> : "Submit"}
                         </button>
                     </div>
@@ -909,20 +980,20 @@ const AEPS = () => {
                     </button>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
-                    {banks.map((bank) => (
+                    {(isFingpay ? dynamicBanks.map((row: any) => ({ name: row.bankName, displayName: row.bankName, logo: '' })) : banks).map((bank: any) => (
                         <label
                             key={bank.name}
                             className={`flex flex-col items-center justify-between gap-3 rounded-xl border bg-background/50 p-4 cursor-pointer transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md ${selectedBank === bank.name ? 'border-zinc-900 ring-2 ring-zinc-900/10 dark:border-zinc-300 dark:ring-zinc-300/20 shadow-md' : 'hover:border-zinc-400 dark:hover:border-zinc-600'}`}
                         >
                             <div className="h-10 flex items-center justify-center">
-                                <img
+                                    {bank.logo && <img
                                     src={bank.logo}
                                     alt={bank.displayName}
                                     className="max-h-8 object-contain drop-shadow-sm rounded-sm"
                                     onError={(e) => {
                                         (e.target as HTMLImageElement).style.display = 'none';
                                     }}
-                                />
+                                />}
                             </div>
                             <div className="flex items-center gap-2">
                                 <input
@@ -954,7 +1025,7 @@ const AEPS = () => {
                                         checked={active}
                                         onChange={() => setSelectedDevice(value)}
                                         className="sr-only"
-                                    />
+                                />
                                     <div className={`rounded-lg p-2 ring-1 ${active ? SILVER_TILE : 'bg-black/5 dark:bg-white/10 text-muted-foreground ring-transparent'}`}>
                                         <Fingerprint className="w-5 h-5" />
                                     </div>
@@ -1176,8 +1247,9 @@ const AEPS = () => {
                             <div className="flex items-start gap-2.5 rounded-lg bg-red-50 border border-red-200 p-4">
                                 <XCircle className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
                                 <div>
-                                    <p className="text-sm font-bold text-rose-600">Response from PaySprint</p>
+                                    <p className="text-sm font-bold text-rose-600">Response from {isFingpay ? 'Fingpay' : 'PaySprint'}</p>
                                     <p className="text-sm text-slate-700 mt-0.5 leading-relaxed">{failureData.paysprintMessage}</p>
+                                    {isFingpay && pendingFingpayTransactionId && <button onClick={checkFingpayStatus} disabled={checkingFingpayStatus} className="mt-3 rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50">{checkingFingpayStatus ? 'Checking status…' : 'Check Fingpay status'}</button>}
                                 </div>
                             </div>
                         </div>
@@ -1219,7 +1291,16 @@ const AEPS = () => {
             )}
 
             {/* Merchant KYC Modal */}
-            {showKycModal && (
+            {showKycModal && isFingpay && (
+                <FingpayAepsOnboardingModal
+                    open={showKycModal}
+                    status={fingpayStatus}
+                    location={location}
+                    onClose={() => setShowKycModal(false)}
+                    onChanged={() => setStatusRefresh((value) => value + 1)}
+                />
+            )}
+            {showKycModal && !isFingpay && (
                 <MerchantKycModal 
                     latitude={location?.latitude?.toString()}
                     longitude={location?.longitude?.toString()}
@@ -1234,7 +1315,16 @@ const AEPS = () => {
             )}
 
             {/* Daily 2FA Auth Modal */}
-            {showDailyAuthModal && (
+            {showDailyAuthModal && isFingpay && (
+                <FingpayAepsOnboardingModal
+                    open={showDailyAuthModal}
+                    status={fingpayStatus}
+                    location={location}
+                    onClose={() => setShowDailyAuthModal(false)}
+                    onChanged={() => setStatusRefresh((value) => value + 1)}
+                />
+            )}
+            {showDailyAuthModal && !isFingpay && (
                 <DailyAuthModal 
                     activePipes={merchantStatus.activePipes || []}
                     pipe={selectedPipe}

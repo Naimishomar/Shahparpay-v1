@@ -1,0 +1,187 @@
+import axios from 'axios';
+import crypto from 'crypto';
+import { logIntegration, logIntegrationError } from './integrationLogger.js';
+
+const getConfig = () => {
+  const secretKey = process.env.FINGPAY_SECRET_KEY;
+  const publicKey = process.env.FINGPAY_PUBLIC_KEY?.replace(/\\n/g, '\n');
+  const superMerchantId = process.env.FINGPAY_SUPER_MERCHANT_ID;
+  const superMerchantLoginId = process.env.FINGPAY_SUPER_MERCHANT_LOGIN_ID;
+  const superMerchantPassword = process.env.FINGPAY_SUPER_MERCHANT_PASSWORD;
+  if (!secretKey || !publicKey || !superMerchantId || !superMerchantLoginId || !superMerchantPassword) {
+    throw new Error('Fingpay server credentials are not configured');
+  }
+  return { secretKey, publicKey, superMerchantId, superMerchantLoginId, superMerchantPassword };
+};
+
+export const fingpayTimestamp = (date = new Date()) => {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+};
+
+export const fingpayHash = (plain, secretKey, separator = '', timestamp = '') =>
+  crypto.createHash('sha256').update(`${plain}${separator}${secretKey}${timestamp}`, 'utf8').digest('base64');
+
+const encryptWithSessionKey = (plain, sessionKey) => {
+  const cipher = crypto.createCipheriv('aes-128-ecb', sessionKey, null);
+  return Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]).toString('base64');
+};
+
+export const fingpayRequestParts = (payload, config = getConfig(), {
+  rsaOaepMd5 = false, timestamp = '', hashSeparator = '', includeTimestampInHash = true,
+} = {}) => {
+  const plain = JSON.stringify(payload);
+  const sessionKey = crypto.randomBytes(16);
+  return {
+    body: encryptWithSessionKey(plain, sessionKey),
+    eskey: crypto.publicEncrypt(
+      {
+        key: config.publicKey,
+        padding: rsaOaepMd5 ? crypto.constants.RSA_PKCS1_OAEP_PADDING : crypto.constants.RSA_PKCS1_PADDING,
+        ...(rsaOaepMd5 ? { oaepHash: 'md5' } : {}),
+      },
+      sessionKey
+    ).toString('base64'),
+    hash: fingpayHash(plain, config.secretKey, hashSeparator, includeTimestampInHash ? timestamp : ''),
+  };
+};
+
+const baseFor = (path) =>
+  path.startsWith('/fpekyc/')
+    ? process.env.FINGPAY_EKYC_BASE_URL || process.env.FINGPAY_API_BASE_URL || 'https://fingpayap.tapits.in'
+    : process.env.FINGPAY_API_BASE_URL || 'https://fingpayap.tapits.in';
+
+/** Direct Fingpay encrypted POST. Request bodies and biometrics are never logged. */
+export const fingpayPost = async (path, payload, { timeout = 60000, encrypt = true, headers: extraHeaders = {}, rsaOaepMd5 = false } = {}) => {
+  const startedAt = Date.now();
+  try {
+    const config = getConfig();
+    const timestamp = fingpayTimestamp();
+    const headers = { trnTimestamp: timestamp, 'Content-Type': 'application/json', Accept: 'application/json', ...extraHeaders };
+    let body = payload;
+    if (encrypt) {
+      const isUpi = path.includes('/upicw/');
+      Object.assign(headers, fingpayRequestParts(payload, config, {
+        rsaOaepMd5, timestamp,
+        hashSeparator: isUpi ? '@' : process.env.FINGPAY_HASH_SEPARATOR || '',
+        includeTimestampInHash: !isUpi,
+      }));
+      body = headers.body;
+      delete headers.body;
+    } else {
+      const isUpi = path.includes('/upicw/');
+      headers.hash = fingpayHash(JSON.stringify(payload), config.secretKey,
+        isUpi ? '@' : process.env.FINGPAY_HASH_SEPARATOR || '', isUpi ? '' : timestamp);
+    }
+    if (path.includes('/upicw/')) headers.superMerchantId = config.superMerchantId;
+    const response = await axios.post(`${baseFor(path)}${path}`, body, {
+      headers,
+      timeout,
+      validateStatus: () => true,
+    });
+    logIntegration('provider_response', {
+      provider: 'fingpay', method: 'POST', path, httpStatus: response.status,
+      providerStatus: response.data?.apiStatusCode ?? response.data?.responseCode,
+      durationMs: Date.now() - startedAt,
+      providerMessage: response.data?.apiStatusMessage ?? response.data?.responseMessage ?? null,
+    });
+    return response.data;
+  } catch (error) {
+    logIntegrationError('provider_request_error', error, {
+      provider: 'fingpay', method: 'POST', path, durationMs: Date.now() - startedAt,
+    });
+    throw error;
+  }
+};
+
+/** Public Fingpay master-data GET endpoints (company types, bank/IIN lists). */
+export const fingpayGet = async (path, { timeout = 30000, headers: extraHeaders = {} } = {}) => {
+  const startedAt = Date.now();
+  try {
+    const response = await axios.get(`${baseFor(path)}${path}`, {
+      headers: { Accept: 'application/json', ...extraHeaders },
+      timeout,
+      validateStatus: () => true,
+    });
+    logIntegration('provider_response', {
+      provider: 'fingpay', method: 'GET', path, httpStatus: response.status,
+      providerStatus: response.data?.apiStatusCode ?? response.data?.responseCode,
+      durationMs: Date.now() - startedAt,
+      providerMessage: response.data?.apiStatusMessage ?? response.data?.responseMessage ?? null,
+    });
+    return response.data;
+  } catch (error) {
+    logIntegrationError('provider_request_error', error, { provider: 'fingpay', method: 'GET', path, durationMs: Date.now() - startedAt });
+    throw error;
+  }
+};
+
+export const fingpayConfig = () => {
+  const { superMerchantId, superMerchantLoginId, superMerchantPassword } = getConfig();
+  return { superMerchantId, superMerchantLoginId, superMerchantPassword };
+};
+
+/** Mandatory Fingpay reconciliation report. */
+export const fingpayThreeWayRecon = async (transactions) => {
+  const config = getConfig();
+  const body = JSON.stringify(transactions);
+  const timestamp = fingpayTimestamp();
+  const url = process.env.FINGPAY_THREEWAY_URL ||
+    'https://fingpayap.tapits.in/fpcollectservice/api/threeway/aggregators';
+  const startedAt = Date.now();
+  try {
+    const response = await axios.post(url, body, {
+      headers: {
+        'Content-Type': 'application/json',
+        txnDate: timestamp,
+        superMerchantLoginId: config.superMerchantLoginId,
+        superMerchantId: config.superMerchantId,
+        hash: crypto.createHash('sha256')
+          .update(`${body}${config.superMerchantLoginId}${config.secretKey}`, 'utf8')
+          .digest('base64'),
+      },
+      timeout: 60000,
+      validateStatus: () => true,
+    });
+    logIntegration('provider_response', {
+      provider: 'fingpay', method: 'POST', path: 'threeway/recon', httpStatus: response.status,
+      providerStatus: response.data?.apiStatusCode ?? response.data?.responseCode,
+      durationMs: Date.now() - startedAt,
+      providerMessage: response.data?.apiStatusMessage ?? response.data?.responseMessage ?? null,
+    });
+    return response.data;
+  } catch (error) {
+    logIntegrationError('provider_request_error', error, {
+      provider: 'fingpay', method: 'POST', path: 'threeway/recon', durationMs: Date.now() - startedAt,
+    });
+    throw error;
+  }
+};
+
+export const fingpayUpiThreeWayRecon = async (transaction) => {
+  const config = getConfig();
+  const body = JSON.stringify(transaction);
+  const timestamp = fingpayTimestamp();
+  const url = process.env.FINGPAY_UPICW_THREEWAY_URL ||
+    'https://fingpayap.tapits.in/fpcollectservice/api/threeway/v1/partner/upicw';
+  const response = await axios.post(url, body, {
+    headers: {
+      'Content-Type': 'application/json', txnDate: timestamp,
+      superMerchantId: config.superMerchantId,
+      hash: fingpayHash(body, config.secretKey, '@'),
+    },
+    timeout: 60000, validateStatus: () => true,
+  });
+  logIntegration('provider_response', {
+    provider: 'fingpay', method: 'POST', path: 'upicw/threeway', httpStatus: response.status,
+    providerStatus: response.data?.statusCode ?? response.data?.responseCode,
+    durationMs: null, providerMessage: response.data?.message ?? null,
+  });
+  return response.data;
+};
+
+export const fingpaySucceeded = (data) =>
+  data?.apiStatus === true || data?.status === true || String(data?.responseCode || '') === '00';
+
+export const fingpayMessage = (data, fallback = 'Fingpay could not complete the request.') =>
+  String(data?.apiStatusMessage || data?.responseMessage || data?.message || fallback);

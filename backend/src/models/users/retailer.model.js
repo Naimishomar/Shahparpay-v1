@@ -168,7 +168,7 @@ const retailerSchema = new mongoose.Schema(
     // services (see PAYSPRINT_SERVICES). 'both' is retired; it reads as Icchhamati.
     aepsProvider: {
       type: String,
-      enum: ['paysprint', 'icchhamati', 'both'],
+      enum: ['paysprint', 'icchhamati', 'fingpay', 'both'],
       default: 'icchhamati',
     },
     // Icchhamati (Fingpay) AEPS merchant. `outletId` is the MID their draft API
@@ -181,6 +181,23 @@ const retailerSchema = new mongoose.Schema(
       deviceName: { type: String, default: null },
       // The onboarding step last seen (see onboardingStep), so a distributor
       // can see who is stuck where without asking the provider for everyone.
+      step: { type: String, default: null },
+      stepAt: { type: Date, default: null },
+    },
+    // Direct Fingpay merchant state; sensitive credentials stay server-only.
+    fingpayAeps: {
+      merchantLoginId: { type: String, default: null, select: false },
+      merchantLoginPin: { type: String, default: null, select: false },
+      deviceIMEI: { type: String, default: null },
+      deviceName: { type: String, default: null },
+      aadhaarBankIIN: { type: String, default: null },
+      ekycTransactionId: { type: String, default: null, select: false },
+      ekycPrimaryKeyId: { type: Number, default: null, select: false },
+      ekycEncodedTxnId: { type: String, default: null, select: false },
+      ekycOtpSentAt: { type: Date, default: null, select: false },
+      ekycProviderStatus: { type: String, default: null },
+      bankKycProviderStatus: { type: String, default: null },
+      twoFactorAt: { type: Date, default: null },
       step: { type: String, default: null },
       stepAt: { type: Date, default: null },
     },

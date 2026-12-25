@@ -12,9 +12,8 @@ import logo from "../assets/logo.png"
 import { useAuth } from "../context/AuthContext"
 import { isServiceEnabled, usesAepsProvider, type ServiceKey } from "../lib/services"
 
-// icchhamati: an Icchhamati-only page or report, hidden from a PaySprint retailer.
-// paysprint: only for a retailer on PaySprint.
-type NavItem = { name: string; url: string; icon: LucideIcon; service?: ServiceKey; icchhamati?: boolean; paysprint?: boolean };
+// Provider flags keep provider-specific pages and reports out of other retailers' navigation.
+type NavItem = { name: string; url: string; icon: LucideIcon; service?: ServiceKey; icchhamati?: boolean; fingpay?: boolean; paysprint?: boolean };
 type NavGroup = { label?: string; items: NavItem[]; collapsible?: boolean };
 
 /** The retailer's pages, grouped by task. Support Center is pinned to the bottom instead. */
@@ -24,7 +23,7 @@ const retailerGroups: NavGroup[] = [
     label: "Banking",
     items: [
       { name: "AEPS", url: "/aeps", service: "aeps", icon: Fingerprint },
-      { name: "UPI Cash Withdrawal", url: "/upi-cash-withdrawal", service: "aeps", icon: QrCode, icchhamati: true },
+      { name: "UPI Cash Withdrawal", url: "/upi-cash-withdrawal", service: "aeps", icon: QrCode, icchhamati: true, fingpay: true },
       { name: "AEPS Wallet Settlement", url: "/aeps/paysprint-wallet", icon: Wallet, paysprint: true },
       { name: "Micro ATM", url: "/matm", service: "matm", icon: CreditCard },
       { name: "DMT", url: "/dmt", service: "dmt", icon: Send },
@@ -58,7 +57,7 @@ const retailerGroups: NavGroup[] = [
       { name: "AEPS Cash Deposit Reports", url: "/reports/aeps-cash-deposit", icon: Landmark },
       { name: "DMT Reports", url: "/reports/dmt", icon: Send, icchhamati: true },
       { name: "Payout Reports", url: "/reports/payout", icon: Landmark, icchhamati: true },
-      { name: "UPI Cash Withdrawal Reports", url: "/reports/upi-cash-withdrawal", icon: Wallet, icchhamati: true },
+      { name: "UPI Cash Withdrawal Reports", url: "/reports/upi-cash-withdrawal", icon: Wallet, icchhamati: true, fingpay: true },
       { name: "PAN Reports", url: "/reports/pan", icon: IdCard },
       { name: "ITR Reports", url: "/reports/itr", icon: FileText },
       { name: "Lead Generation Reports", url: "/reports/lead-generation", icon: UserPlus },
@@ -120,7 +119,7 @@ type NavUser = { role?: string; disabledServices?: string[]; aepsProvider?: stri
 const groupsFor = (user: NavUser): NavGroup[] => {
   const groups = user?.role === 'admin' ? adminGroups : user?.role === 'distributor' ? distributorGroups : retailerGroups;
   return groups
-    .map((g) => ({ ...g, items: g.items.filter((i) => isServiceEnabled(user, i.service) && (!i.icchhamati || usesAepsProvider(user, 'icchhamati')) && (!i.paysprint || usesAepsProvider(user, 'paysprint'))) }))
+    .map((g) => ({ ...g, items: g.items.filter((i) => isServiceEnabled(user, i.service) && (!i.icchhamati || usesAepsProvider(user, 'icchhamati')) && (!i.fingpay || usesAepsProvider(user, 'fingpay')) && (!i.paysprint || usesAepsProvider(user, 'paysprint'))) }))
     .filter((g) => g.items.length > 0);
 };
 

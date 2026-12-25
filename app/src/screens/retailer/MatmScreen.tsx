@@ -47,7 +47,7 @@ const ensureBluetooth = async () => {
   }
 };
 
-/** Micro ATM on the retailer's provider: PaySprint (Fino) SDK, or Icchhamati's (Fingpay). */
+/** Micro ATM on the retailer's selected provider. */
 export const MatmScreen: React.FC = () => {
   const { user } = useAuth();
   return usesAepsProvider(user, 'paysprint') ? <PaysprintMatmScreen /> : <IcchhamatiMatmScreen />;
@@ -59,8 +59,7 @@ const FINGPAY_ACTIVITY = 'com.shahparpay.app.FingpayMatmActivity';
 const FINGPAY_TYPE: Record<TxnType, number> = { ATMCW: 2, ATMBE: 4 };
 
 /**
- * The SDK's result in the shape Icchhamati's /matm-request takes, which the
- * server reports to Icchhamati before crediting a withdrawal.
+ * The Fingpay SDK result in the provider-neutral request shape our server records.
  */
 export const matmRequestData = (extra: Record<string, any>, txnType: TxnType, txnId: string) => {
   const ok = String(extra.TRANS_STATUS) === 'true';

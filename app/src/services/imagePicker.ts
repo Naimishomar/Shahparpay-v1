@@ -35,6 +35,9 @@ export const pickImage = async (
     mediaTypes: ["images"],
     quality: 0.7,
     allowsEditing: source === 'library',
+    ...(source === 'library'
+      ? { preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible }
+      : {}),
   };
 
   const result =

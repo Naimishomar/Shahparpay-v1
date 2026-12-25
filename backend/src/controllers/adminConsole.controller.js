@@ -315,7 +315,7 @@ export const getUsers = async (req, res) => {
     const sort = { newest: { createdAt: -1 }, oldest: { createdAt: 1 }, name: { name: 1 } }[req.query.sort] || { createdAt: -1 };
 
     const query = Model.find(filter)
-      .select('name email contactNumber businessName retailerId distributorId profilePicture isActive isMerchantKycComplete aepsProvider activeAepsPipes icchhamatiAeps.step icchhamatiAeps.stepAt disabledServices createdAt address signupSource verificationStatus verificationNote signupFeePaidAt')
+      .select('name email contactNumber businessName retailerId distributorId profilePicture isActive isMerchantKycComplete aepsProvider activeAepsPipes icchhamatiAeps.step icchhamatiAeps.stepAt fingpayAeps.step fingpayAeps.stepAt disabledServices createdAt address signupSource verificationStatus verificationNote signupFeePaidAt')
       .sort(sort)
       .skip(skip)
       .limit(limit);
@@ -390,7 +390,7 @@ export const getUserDetail = async (req, res) => {
     // A distributor's business is its retailers' transactions.
     const network = p.role === 'distributor'
       ? await Retailer.find({ distributorId: p.id })
-          .select('name retailerId businessName isActive isMerchantKycComplete aepsProvider activeAepsPipes icchhamatiAeps.step icchhamatiAeps.stepAt createdAt profilePicture')
+          .select('name retailerId businessName isActive isMerchantKycComplete aepsProvider activeAepsPipes icchhamatiAeps.step icchhamatiAeps.stepAt fingpayAeps.step fingpayAeps.stepAt createdAt profilePicture')
           .sort({ createdAt: -1 })
           .lean()
       : [];
@@ -570,7 +570,7 @@ export const setRetailerVerification = async (req, res) => {
     }
     // Approving decides which AEPS provider(s) the retailer works on.
     if (status === 'approved' && !parseAepsProvider(aepsProvider)) {
-      return res.status(400).json({ success: false, message: 'Choose the AEPS provider: PaySprint, Icchhamati or both.' });
+      return res.status(400).json({ success: false, message: 'Choose the AEPS provider: PaySprint, Icchhamati or Fingpay.' });
     }
     const reason = String(note ?? '').trim();
     if (status === 'rejected' && !reason) {

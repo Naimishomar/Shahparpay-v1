@@ -22,13 +22,14 @@ export const serviceLabel = (key: ServiceKey) => SERVICES.find((s) => s.key === 
 export const AEPS_PROVIDERS = [
     { key: 'paysprint', label: 'PaySprint' },
     { key: 'icchhamati', label: 'Icchhamati' },
+    { key: 'fingpay', label: 'Fingpay' },
 ] as const;
 
 export type AepsProvider = (typeof AEPS_PROVIDERS)[number]['key'];
 
 /** Not chosen yet, or the retired 'both': Icchhamati. */
 export const aepsProviderOf = (user: { aepsProvider?: string } | null | undefined): AepsProvider =>
-    user?.aepsProvider === 'paysprint' ? 'paysprint' : 'icchhamati';
+    user?.aepsProvider === 'paysprint' || user?.aepsProvider === 'fingpay' ? user.aepsProvider : 'icchhamati';
 
 /** Whether the retailer is on this provider. */
 export const usesAepsProvider = (user: { aepsProvider?: string } | null | undefined, provider: AepsProvider) =>
@@ -36,6 +37,7 @@ export const usesAepsProvider = (user: { aepsProvider?: string } | null | undefi
 
 /** A PaySprint retailer's services; everything else is Icchhamati's. Matches PAYSPRINT_SERVICES on the backend. */
 export const PAYSPRINT_SERVICES: ServiceKey[] = ['aeps', 'matm', 'pan', 'itr', 'lead'];
+export const FINGPAY_SERVICES: ServiceKey[] = ['aeps', 'matm'];
 
 /** The retailer's two wallets go by their provider's names. */
 export const walletNames = (user: { role?: string; aepsProvider?: string } | null | undefined) =>
@@ -50,7 +52,8 @@ export const isServiceEnabled = (
 ) =>
     !key ||
     user?.role !== 'retailer' ||
-    ((!usesAepsProvider(user, 'paysprint') || PAYSPRINT_SERVICES.includes(key)) && !user.disabledServices?.includes(key));
+    ((!usesAepsProvider(user, 'paysprint') || PAYSPRINT_SERVICES.includes(key)) &&
+        (!usesAepsProvider(user, 'fingpay') || FINGPAY_SERVICES.includes(key)) && !user.disabledServices?.includes(key));
 
 /** Icchhamati onboarding steps, as the backend records them, in retailer-facing words. */
 export const AEPS_STEP_LABELS: Record<string, string> = {
@@ -72,18 +75,21 @@ type WithAepsStep = {
     aepsProvider?: string;
     activeAepsPipes?: string[];
     icchhamatiAeps?: { step?: string | null; stepAt?: string | null } | null;
+    fingpayAeps?: { step?: string | null; stepAt?: string | null } | null;
 };
 
 const icchhamatiDone = (r: WithAepsStep | null | undefined) => ['twofa', 'ready'].includes(String(r?.icchhamatiAeps?.step));
 const paysprintDone = (r: WithAepsStep | null | undefined) => usesAepsProvider(r, 'paysprint') && (r?.activeAepsPipes?.length ?? 0) > 0;
+const fingpayDone = (r: WithAepsStep | null | undefined) => usesAepsProvider(r, 'fingpay') && ['twofa', 'ready'].includes(String(r?.fingpayAeps?.step));
 
 /** Whether the retailer's AEPS KYC is done on any provider they are on. Same rule as the backend. */
 export const aepsKycDone = (r: WithAepsStep | null | undefined) =>
-    (usesAepsProvider(r, 'icchhamati') && icchhamatiDone(r)) || paysprintDone(r);
+    (usesAepsProvider(r, 'icchhamati') && icchhamatiDone(r)) || fingpayDone(r) || paysprintDone(r);
 
 /** Where the retailer stands, for following up. A retailer never seen on a provider has not started. */
 export const aepsStepLabel = (r: WithAepsStep | null | undefined) => {
     if (aepsKycDone(r)) return AEPS_STEP_LABELS.ready;
-    if (!usesAepsProvider(r, 'icchhamati')) return 'PaySprint onboarding pending';
+    if (usesAepsProvider(r, 'paysprint')) return 'PaySprint onboarding pending';
+    if (usesAepsProvider(r, 'fingpay')) return AEPS_STEP_LABELS[String(r?.fingpayAeps?.step)] || AEPS_STEP_LABELS.register;
     return AEPS_STEP_LABELS[String(r?.icchhamatiAeps?.step)] || AEPS_STEP_LABELS.register;
 };

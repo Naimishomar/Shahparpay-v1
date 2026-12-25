@@ -178,7 +178,7 @@ assert.ok(parseServicesUpdate({}).error);
 // The admin's provider pick: exactly one; 'both' is retired and refused.
 assert.deepEqual(parseServicesUpdate({ aepsProvider: 'paysprint' }).set, { aepsProvider: 'paysprint' });
 assert.ok(parseServicesUpdate({ aepsProvider: 'both' }).error);
-assert.ok(parseServicesUpdate({ aepsProvider: 'fingpay' }).error);
+assert.deepEqual(parseServicesUpdate({ aepsProvider: 'fingpay' }).set, { aepsProvider: 'fingpay' });
 
 // KYC done follows the retailer's one provider.
 {

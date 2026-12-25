@@ -24,7 +24,7 @@ export interface User {
   /** Services this retailer's distributor has switched off (see constants/services). */
   disabledServices?: string[];
   /** AEPS provider the retailer is onboarded with; absent means PaySprint. */
-  aepsProvider?: 'paysprint' | 'icchhamati' | 'both';
+  aepsProvider?: 'paysprint' | 'icchhamati' | 'fingpay' | 'both';
   businessName?: string;
   businessAddress?: string;
   gstNumber?: string;
@@ -70,7 +70,7 @@ export interface WalletBalances {
   mainBalance: number;
   adminBalance: number;
   /** The retailer's provider; their wallets go by Trade / Utility or AEPS / Main. */
-  provider?: 'paysprint' | 'icchhamati' | null;
+  provider?: 'paysprint' | 'icchhamati' | 'fingpay' | null;
 }
 
 export interface DashboardStats {

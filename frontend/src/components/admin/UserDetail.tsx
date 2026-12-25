@@ -319,7 +319,7 @@ const UserDetail = ({
                             <div className="flex flex-col gap-3 border-t px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                                 <div>
                                     <p className="text-sm text-foreground">AEPS provider</p>
-                                    <p className="text-[13px] text-muted-foreground">One provider only. PaySprint retailers get AEPS, Micro ATM, PAN, TaxSuite and leads; Icchhamati retailers get every service. Their wallets carry over.</p>
+                                    <p className="text-[13px] text-muted-foreground">One provider only. Fingpay gets AEPS, Micro ATM and UPI cash withdrawal; PaySprint and Icchhamati stay available during rollout.</p>
                                 </div>
                                 <AepsProviderPicker value={aepsProviderOf(user)} onChange={setAepsProvider} disabled={busy !== null} />
                             </div>

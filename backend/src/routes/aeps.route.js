@@ -21,14 +21,16 @@ import { onboardTransactionCallback, onboardStatusCallback } from '../controller
 import { getBaseLocation, updateBaseLocation } from '../controllers/aepsLocation.controller.js';
 import icchhamatiAepsRoutes from './icchhamatiAeps.route.js';
 import paysprintWalletRoutes from './paysprintWallet.route.js';
+import fingpayAepsRoutes from './fingpayAeps.route.js';
 import { cacheFor } from '../middlewares/cache.middleware.js';
 import { authMiddlewares } from '../middlewares/auth.middleware.js';
 import { requireService, requirePaysprintRetailer } from '../middlewares/service.middleware.js';
 
 const router = express.Router();
 
-// Icchhamati (Fingpay) AEPS.
+// Provider-specific AEPS flows.
 router.use('/icchhamati', icchhamatiAepsRoutes);
+router.use('/fingpay', fingpayAepsRoutes);
 
 // Everything below is PaySprint's. The admin picks a retailer's provider(s);
 // only a retailer on PaySprint gets in, and only as themselves (see

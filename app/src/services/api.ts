@@ -301,8 +301,8 @@ class ApiService {
   /**
    * Multipart POST for the endpoints behind multer (fund-request slips,
    * profile pictures, KYC documents). React Native's FormData takes
-   * {uri, name, type} for files; axios must not set its own boundary, so the
-   * Content-Type header is removed and left to the runtime.
+   * {uri, name, type} for files. Leave Content-Type unset so the native
+   * networking stack adds multipart/form-data with the matching boundary.
    */
   async postForm<T = any>(
     url: string,
@@ -319,7 +319,7 @@ class ApiService {
       if (file) form.append(key, file as any);
     });
     const response = await this.client.post<T>(url, form, {
-      headers: { 'Content-Type': 'multipart/form-data' },
+      headers: { 'Content-Type': undefined },
       transformRequest: (data) => data,
       ...(timeout ? { timeout } : {}),
     });
@@ -567,6 +567,38 @@ class ApiService {
     return this.envelope(this.get(API_ENDPOINTS.icchAeps.status));
   }
 
+  async fingpayAepsStatus() {
+    return this.envelope(this.get('/api/aeps/fingpay/status'));
+  }
+
+  async fingpayAepsBanks() {
+    return this.envelope(this.get('/api/aeps/fingpay/banks'));
+  }
+
+  async fingpayAepsStates() {
+    return this.envelope(this.get('/api/aeps/fingpay/states'));
+  }
+
+  async fingpayAepsCompanyTypes() {
+    return this.envelope(this.get('/api/aeps/fingpay/company-types'));
+  }
+
+  async fingpayAepsStep(path: string, data: Record<string, any> = {}) {
+    return this.envelope(this.post(`/api/aeps/fingpay/${path}`, data));
+  }
+
+  async fingpayAepsRegister(fields: Record<string, any>, files: Record<string, { uri: string; name: string; type: string } | undefined>) {
+    return this.envelope(this.postForm('/api/aeps/fingpay/register', fields, files, 60000));
+  }
+
+  async fingpayAepsTransaction(data: Record<string, any>) {
+    return this.envelope(this.post('/api/aeps/fingpay/transaction', data));
+  }
+
+  async fingpayAepsTransactionStatus(transactionId: string) {
+    return this.envelope(this.post('/api/aeps/fingpay/transaction/status', { transactionId }));
+  }
+
   async icchAepsStates() {
     return this.envelope(this.get(API_ENDPOINTS.icchAeps.states));
   }
@@ -604,16 +636,19 @@ class ApiService {
   }
 
   // UPI cash withdrawal: refusals throw, so the screen shows the server's message.
-  async upiCwInitiate(data: { amount: number; customerMobile: string; latitude: string; longitude: string }) {
-    return this.post(API_ENDPOINTS.icchAeps.upiCwInitiate, data);
+  async upiCwInitiate(data: { amount: number; customerMobile: string; latitude: string; longitude: string }, provider: 'icchhamati' | 'fingpay' = 'icchhamati') {
+    const path = provider === 'fingpay' ? '/api/aeps/fingpay/upicw/initiate' : API_ENDPOINTS.icchAeps.upiCwInitiate;
+    return this.post(path, data);
   }
 
-  async upiCwStatus(transactionId: string) {
-    return this.post(API_ENDPOINTS.icchAeps.upiCwStatus, { transactionId });
+  async upiCwStatus(transactionId: string, provider: 'icchhamati' | 'fingpay' = 'icchhamati') {
+    const path = provider === 'fingpay' ? '/api/aeps/fingpay/upicw/status' : API_ENDPOINTS.icchAeps.upiCwStatus;
+    return this.post(path, { transactionId });
   }
 
-  async upiCwHistory() {
-    return this.get(API_ENDPOINTS.icchAeps.upiCwHistory);
+  async upiCwHistory(provider: 'icchhamati' | 'fingpay' = 'icchhamati') {
+    const path = provider === 'fingpay' ? '/api/aeps/fingpay/upicw/history' : API_ENDPOINTS.icchAeps.upiCwHistory;
+    return this.get(path);
   }
 
   // ---------------------------------------------------- Settlement / payout

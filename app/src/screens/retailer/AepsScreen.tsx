@@ -40,6 +40,7 @@ import {
   providerDeviceName,
   type IcchStatus,
 } from '@/components/aeps/IcchhamatiOnboardingSheet';
+import { FingpayAepsOnboardingSheet } from '@/components/aeps/FingpayAepsOnboardingSheet';
 
 type ServiceKey = 'balance' | 'statement' | 'withdrawal' | 'deposit' | 'aadhaarpay';
 
@@ -306,23 +307,29 @@ export const AepsScreen: React.FC = () => {
   // Same screen, the retailer's one provider: PaySprint or Icchhamati.
   const navigation = useNavigation<any>();
   const icch = usesAepsProvider(user, 'icchhamati');
-  const otpThreshold = icch ? AEPS_OTP_THRESHOLD : PAYSPRINT_AEPS_OTP_THRESHOLD;
-  const [onboarding, setOnboarding] = useState<null | 'AEPS' | 'AP'>(null);
+  const fingpay = usesAepsProvider(user, 'fingpay');
+  const otpThreshold = icch || fingpay ? AEPS_OTP_THRESHOLD : PAYSPRINT_AEPS_OTP_THRESHOLD;
+  const [onboarding, setOnboarding] = useState<null | 'AEPS' | 'AP' | 'FINGPAY'>(null);
   // Fingpay refused with "Device Changed Please do 2fa" (FP069) while
   // Icchhamati's status still reads ready; only a fresh 2FA clears it.
   const [redo2fa, setRedo2fa] = useState(false);
 
   const status = useAsync<any>(async () => {
+    if (fingpay) {
+      const response = await api.fingpayAepsStatus();
+      if (!response?.success) throw new Error(response?.message || 'Could not load Fingpay AEPS status.');
+      return response.data;
+    }
     if (!icch) return (await api.getAepsMerchantStatus({ merchantcode })).data;
     const response = await api.icchAepsStatus();
     if (!response?.success) throw new Error(response?.message || 'Could not load AEPS status.');
     return response.data;
-  }, [merchantcode, icch]);
+  }, [merchantcode, icch, fingpay]);
   const isDeposit = service === 'deposit';
   const banks = useAsync<Bank[]>(
     async () =>
-      (await (icch ? api.icchAepsBanks(isDeposit ? 'CD' : undefined) : api.getAepsBanks())).data ?? [],
-    [icch, isDeposit]
+      (await (fingpay ? api.fingpayAepsBanks() : icch ? api.icchAepsBanks(isDeposit ? 'CD' : undefined) : api.getAepsBanks())).data ?? [],
+    [icch, fingpay, isDeposit]
   );
   // A bank picked from one list may not be on the other.
   useEffect(() => setBank(null), [icch, isDeposit]);
@@ -334,6 +341,7 @@ export const AepsScreen: React.FC = () => {
   // Only an Icchhamati answer counts: right after a switch, or when the new
   // provider's status failed to load, `status.data` can still be PaySprint's.
   const icchStatus: IcchStatus | null = icch && status.data?.step ? status.data : null;
+  const fingpayStatus = fingpay && status.data?.step ? status.data : null;
 
   // Prefill the scanner the provider has on record, as the web does.
   useEffect(() => {
@@ -344,12 +352,22 @@ export const AepsScreen: React.FC = () => {
     );
     if (known) setDevice(known);
   }, [icchStatus?.deviceIMEI, icchStatus?.deviceName]);
+  useEffect(() => {
+    if (!fingpayStatus) return;
+    if (fingpayStatus.deviceIMEI) setSerial((s) => s || String(fingpayStatus.deviceIMEI));
+    const known = (['mantra', 'morpho', 'startek'] as const).find((b) =>
+      String(fingpayStatus.deviceName || '').toLowerCase().includes(b)
+    );
+    if (known) setDevice(known);
+  }, [fingpayStatus?.deviceIMEI, fingpayStatus?.deviceName]);
   const activePipes: string[] = icch ? [] : status.data?.activePipes ?? [];
   const kycDone = !!status.data?.isMerchantKycComplete;
   const dailyAuthDone = !!status.data?.isDailyAuthDoneToday;
   // Icchhamati cash deposit (CD) is paid from the Trade Wallet.
   // PaySprint retailers get balance enquiry, mini statement, withdrawal and deposit; no Aadhaar Pay.
-  const services = icch ? SERVICES : SERVICES.filter((s) => s.key !== 'aadhaarpay');
+  const services = icch
+    ? SERVICES
+    : SERVICES.filter((s) => s.key !== 'aadhaarpay' || (fingpay && status.data?.aadhaarPayEnabled));
 
   useEffect(() => {
     if (!pipe && activePipes.length) setPipe(activePipes[0]);
@@ -357,7 +375,7 @@ export const AepsScreen: React.FC = () => {
 
   const spec = SERVICES.find((s) => s.key === service)!;
   // Icchhamati rejects every call, balance enquiry included, without the customer's mobile.
-  const needsMobile = spec.mobile || icch;
+  const needsMobile = spec.mobile || icch || fingpay;
   const copy = FIELD_COPY[icch ? 'icchhamati' : 'paysprint'];
   // Web order: PaySprint asks the mobile after the bank, Icchhamati after the Aadhaar.
   const mobileField = needsMobile && (
@@ -377,7 +395,7 @@ export const AepsScreen: React.FC = () => {
   const amountValue = Number(amount) || 0;
   // Icchhamati asks the customer's OTP for Aadhaar Pay above the threshold too.
   const needsOtp: boolean =
-    (service === 'withdrawal' || (icch && service === 'aadhaarpay')) && amountValue > otpThreshold;
+    (service === 'withdrawal' || ((icch || fingpay) && service === 'aadhaarpay')) && amountValue > otpThreshold;
 
   /** Any change to what the OTP was issued against invalidates it. */
   const invalidateOtp = () => {
@@ -467,7 +485,13 @@ export const AepsScreen: React.FC = () => {
         : service === 'aadhaarpay' && icchStatus.aadhaarPayReady === false
           ? 'Aadhaar Pay needs its own daily login.'
           : null;
-  const guardBlocker = icch
+  const guardBlocker = fingpay
+    ? !status.data
+      ? 'Fingpay AEPS status could not be loaded. Pull down to retry.'
+      : status.data.step !== 'ready' || !status.data.isDailyAuthDoneToday
+        ? 'Complete Fingpay merchant eKYC and today’s biometric login first.'
+        : null
+    : icch
     ? icchBlocker
     : !spec.guarded
     ? null
@@ -495,7 +519,9 @@ export const AepsScreen: React.FC = () => {
               ? `A single AEPS withdrawal cannot exceed ${money(AEPS_MAX_WITHDRAWAL)}.`
               : needsOtp && (!otpSent || otp.length !== 6)
                 ? `Withdrawals above ${money(otpThreshold)} need the customer's OTP.`
-                : !consent
+                : fingpay && !serial
+                  ? 'Enter the scanner serial number.'
+                  : !consent
                   ? 'Take the customer\'s consent before capturing their fingerprint.'
                   : null;
 
@@ -507,7 +533,9 @@ export const AepsScreen: React.FC = () => {
   // AEPS withdrawals can settle after the response comes back, so a PENDING
   // row is re-queried against PaySprint rather than left stale.
   const checkTxnStatus = useAction(async (reference: string) => {
-    const response = await api.aepsTxnStatus(reference);
+    const response = fingpay
+      ? await api.fingpayAepsTransactionStatus(reference)
+      : await api.aepsTxnStatus(reference);
     if (!response.success) throw new Error(paysprintError(response));
     return response;
   });
@@ -519,6 +547,23 @@ export const AepsScreen: React.FC = () => {
       const response = await api.icchAepsTxnOtp(icchPayload());
       if (!response?.success || !response.data?.txnOtpRequestId) throw new Error(response?.message || 'Could not send the OTP');
       setOtpRefId(response.data.txnOtpRequestId);
+      setOtpSent(true);
+      setOtp('');
+      setPidData(null);
+      return response;
+    }
+    if (fingpay) {
+      const response = await api.fingpayAepsStep('txn-otp', {
+        aepsType: service === 'aadhaarpay' ? 'M' : 'CW',
+        aadhaarNumber,
+        customerMobile: mobileNumber,
+        bankIIN: bankIin(bank!),
+        amount: amountValue,
+        ...(await optionalCoords()),
+      });
+      if (!response?.success || !response.data?.otpRefId) throw new Error(response?.message || 'Could not send the Fingpay Aadhaar OTP.');
+      setOtpRefId(response.data.otpRefId);
+      setOtpReference(response.data.referenceNo || '');
       setOtpSent(true);
       setOtp('');
       setPidData(null);
@@ -611,6 +656,19 @@ export const AepsScreen: React.FC = () => {
             deviceType: providerDeviceName(device),
             ...(needsOtp ? { otp, txnOtpRequestId: otpRefId } : {}),
           })
+        : fingpay
+          ? await api.fingpayAepsTransaction({
+              aepsType: ({ withdrawal: 'CW', balance: 'BE', statement: 'MS', aadhaarpay: 'M', deposit: 'CD' } as const)[service],
+              aadhaarNumber,
+              customerMobile: mobileNumber,
+              bankIIN: bankIin(bank!),
+              bankName: bankName(bank!),
+              amount: spec.amount ? amountValue : undefined,
+              pidData,
+              deviceIMEI: serial,
+              ...(needsOtp ? { otp, txnOtpRequestId: otpRefId, referenceNo: otpReference } : {}),
+              ...(await optionalCoords()),
+            })
         : await spec.call(payload);
     } catch (err: any) {
       const body = err?.response?.data;
@@ -639,6 +697,12 @@ export const AepsScreen: React.FC = () => {
       return null;
     }
 
+    if (fingpay && response?.status === 'PROCESSING') {
+      setReceipt({ ...base, status: 'PENDING', message: response.message || 'Fingpay is checking this transaction. Do not retry or hand over cash yet.' });
+      invalidateOtp();
+      return null;
+    }
+
     if (icch) {
       if (!response?.success && /\b2fa\b/i.test(String(response?.message ?? ''))) setRedo2fa(true);
       setReceipt({
@@ -652,6 +716,21 @@ export const AepsScreen: React.FC = () => {
       invalidateOtp();
       // After money has moved the customer's details are cleared, so the same
       // withdrawal cannot be sent twice by accident; enquiries keep them.
+      if (response?.success && service !== 'balance' && service !== 'statement') resetForm();
+      if (response?.success) status.refresh();
+      return response?.success ? response : null;
+    }
+
+    if (fingpay) {
+      setReceipt({
+        ...base,
+        status: response?.success ? 'SUCCESS' : 'FAILED',
+        message: response?.message,
+        balanceAmount: response?.success ? readBalance(response.data) : undefined,
+        miniStatement: response?.success ? icchStatement(response.data?.miniStatement) : undefined,
+        rrn: response?.data?.bankRRN || response?.data?.rrn,
+      });
+      invalidateOtp();
       if (response?.success && service !== 'balance' && service !== 'statement') resetForm();
       if (response?.success) status.refresh();
       return response?.success ? response : null;
@@ -710,7 +789,9 @@ export const AepsScreen: React.FC = () => {
         ? 'Amount (paid from your Trade Wallet)'
         : 'Amount (paid from your AEPS Wallet)';
 
-  const gateNote = icch
+  const gateNote = fingpay
+    ? guardBlocker && { text: guardBlocker, action: 'Continue', onPress: () => setOnboarding('FINGPAY') }
+    : icch
     ? icchBlocker && !icchStatus
       ? { text: icchBlocker }
       : icchBlocker && {
@@ -1070,7 +1151,7 @@ export const AepsScreen: React.FC = () => {
                 <View style={styles.itemRight}>
                   <Text style={styles.itemAmount}>{money(txn.amount)}</Text>
                   <StatusText status={txn.status} />
-                  {txn.metadata?.provider !== 'icchhamati' && String(txn.status).toUpperCase() === 'PENDING' && (
+                  {(!txn.metadata?.provider || ['paysprint', 'fingpay'].includes(txn.metadata?.provider)) && String(txn.status).toUpperCase() === 'PENDING' && (
                     <Pressable
                       onPress={async () => {
                         const res = await checkTxnStatus.run(txn.transactionId);
@@ -1126,15 +1207,21 @@ export const AepsScreen: React.FC = () => {
         }}
       />
       <IcchhamatiOnboardingSheet
-        visible={!!onboarding}
+        visible={!!onboarding && onboarding !== 'FINGPAY'}
         status={icchStatus}
-        serviceType={onboarding ?? 'AEPS'}
+        serviceType={onboarding === 'AP' ? 'AP' : 'AEPS'}
         force2fa={redo2fa}
         onClose={() => setOnboarding(null)}
         onChanged={() => {
           setRedo2fa(false);
           status.refresh();
         }}
+      />
+      <FingpayAepsOnboardingSheet
+        visible={onboarding === 'FINGPAY'}
+        status={fingpay ? status.data : null}
+        onClose={() => setOnboarding(null)}
+        onChanged={status.refresh}
       />
       <TransactionReceipt data={receipt} onClose={() => setReceipt(null)} />
     </Screen>

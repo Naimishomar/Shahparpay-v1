@@ -5,6 +5,7 @@ import axios from 'axios';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { useAuth } from '../context/AuthContext';
+import { usesAepsProvider } from '../lib/services';
 import { useLocationContext } from '../context/LocationContext';
 import { CopyButton } from '../components/animate-ui/components/buttons/copy';
 import PrimaryCta, { Busy } from '../components/PrimaryCta';
@@ -34,9 +35,11 @@ type Qr = { transactionId: string; qrCode?: string; qrImage?: string; amount: nu
  * the cash handed over.
  */
 const UpiCashWithdrawal = () => {
-    const { token } = useAuth();
+    const { token, user } = useAuth();
     const { location } = useLocationContext();
-    const api = `${import.meta.env.VITE_BACKEND_URL}/api/aeps/icchhamati/upicw`;
+    const fingpay = usesAepsProvider(user, 'fingpay');
+    const min = fingpay ? 100 : MIN;
+    const api = `${import.meta.env.VITE_BACKEND_URL}/api/aeps/${fingpay ? 'fingpay' : 'icchhamati'}/upicw`;
     const headers = { headers: { Authorization: `Bearer ${token}` } };
 
     const [amount, setAmount] = useState('');
@@ -99,7 +102,7 @@ const UpiCashWithdrawal = () => {
     const reset = () => { setQr(null); setResult(null); setAmount(''); setMobile(''); };
     const secondsLeft = qr ? Math.max(0, Math.round((qr.expiresAt - now) / 1000)) : 0;
     // Why Generate QR is off, shown once the field has something in it.
-    const amountError = amount && (Number(amount) < MIN || Number(amount) > MAX) ? `Amount must be between ₹${MIN} and ₹${MAX.toLocaleString('en-IN')}.` : '';
+    const amountError = amount && (Number(amount) < min || Number(amount) > MAX || Number(amount) % 100 !== 0) ? `Amount must be between ₹${min} and ₹${MAX.toLocaleString('en-IN')} in multiples of ₹100.` : '';
     const mobileError = mobile && !/^[6-9]\d{9}$/.test(mobile) ? 'Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9.' : '';
     const valid = !!amount && !!mobile && !amountError && !mobileError;
 
@@ -193,7 +196,7 @@ const UpiCashWithdrawal = () => {
                                             </button>
                                         ))}
                                     </div>
-                                    <p id="upicw-amount-hint" className={`mt-2 text-xs ${amountError ? 'text-red-600' : 'text-muted-foreground'}`}>{amountError || `Any amount from ₹${MIN} to ₹${MAX.toLocaleString('en-IN')}.`}</p>
+                                    <p id="upicw-amount-hint" className={`mt-2 text-xs ${amountError ? 'text-red-600' : 'text-muted-foreground'}`}>{amountError || `Any amount from ₹${min} to ₹${MAX.toLocaleString('en-IN')} in multiples of ₹100.`}</p>
                                 </div>
                                 <div>
                                     <label htmlFor="upicw-mobile" className="text-sm font-semibold">Customer mobile</label>

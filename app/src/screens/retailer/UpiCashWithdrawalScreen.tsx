@@ -10,6 +10,8 @@ import { useAsync, useAction } from '@/hooks/useAsync';
 import { useInterval } from '@/hooks';
 import { coordsPayload } from '@/services/location';
 import api from '@/services/api';
+import { useAuth } from '@/context/AuthContext';
+import { usesAepsProvider } from '@/constants/services';
 
 const POLL_MS = 4000;
 // Rate card range; the backend refuses anything outside it.
@@ -29,19 +31,21 @@ const settled = (txn?: Txn | null) => txn?.status === 'SUCCESS' || txn?.status =
  * wallet is credited when the bank confirms, and only then is cash handed over.
  */
 export const UpiCashWithdrawalScreen: React.FC = () => {
+  const { user } = useAuth();
+  const provider = usesAepsProvider(user, 'fingpay') ? 'fingpay' : 'icchhamati';
   const [amount, setAmount] = useState('');
   const [mobile, setMobile] = useState('');
   const [qr, setQr] = useState<Qr | null>(null);
   const [result, setResult] = useState<Txn | null>(null);
   const [now, setNow] = useState(Date.now());
 
-  const history = useAsync<Txn[]>(async () => (await api.upiCwHistory()).data ?? [], []);
+  const history = useAsync<Txn[]>(async () => (await api.upiCwHistory(provider)).data ?? [], [provider]);
 
   const start = useAction(async () => {
     const coords = await coordsPayload();
     let res: any;
     try {
-      res = await api.upiCwInitiate({ amount: Number(amount), customerMobile: mobile, ...coords });
+      res = await api.upiCwInitiate({ amount: Number(amount), customerMobile: mobile, ...coords }, provider);
     } catch (err) {
       throw new Error(failure(err, 'Could not start the UPI cash withdrawal'));
     }
@@ -56,7 +60,7 @@ export const UpiCashWithdrawalScreen: React.FC = () => {
   const check = useAction(async (transactionId: string) => {
     let res: any;
     try {
-      res = await api.upiCwStatus(transactionId);
+      res = await api.upiCwStatus(transactionId, provider);
     } catch (err) {
       throw new Error(failure(err, 'Could not check the status'));
     }
@@ -83,7 +87,8 @@ export const UpiCashWithdrawalScreen: React.FC = () => {
   };
   const secondsLeft = qr ? Math.max(0, Math.round((qr.expiresAt - now) / 1000)) : 0;
   // Why Generate QR is off, shown once the field has something in it.
-  const amountError = amount && (Number(amount) < MIN || Number(amount) > MAX) ? `Amount must be between ₹${MIN} and ₹${MAX.toLocaleString('en-IN')}.` : '';
+    const amountMin = provider === 'fingpay' ? 100 : MIN;
+    const amountError = amount && (Number(amount) < amountMin || Number(amount) > MAX || Number(amount) % 100 !== 0) ? `Amount must be between ₹${amountMin} and ₹${MAX.toLocaleString('en-IN')} in multiples of ₹100.` : '';
   const mobileError = mobile && !MOBILE_RE.test(mobile) ? 'Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9.' : '';
   const valid = !!amount && !!mobile && !amountError && !mobileError;
 
@@ -149,7 +154,7 @@ export const UpiCashWithdrawalScreen: React.FC = () => {
             keyboardType="number-pad"
             placeholder="e.g. 500"
           />
-          <Text style={[styles.hint, !!amountError && styles.error]}>{amountError || `₹${MIN} – ₹${MAX.toLocaleString('en-IN')}`}</Text>
+          <Text style={[styles.hint, !!amountError && styles.error]}>{amountError || `₹${amountMin} – ₹${MAX.toLocaleString('en-IN')}, multiples of ₹100`}</Text>
           <Input
             label="Customer Mobile"
             required

@@ -36,10 +36,13 @@ export const parseDisabledServices = (value) => {
  * The provider a retailer works on, set by the admin: exactly one. A retailer
  * never works on both, so their two wallets only ever hold one provider's money.
  */
-export const AEPS_PROVIDERS = ['paysprint', 'icchhamati'];
+export const AEPS_PROVIDERS = ['paysprint', 'icchhamati', 'fingpay'];
 
 // Not chosen yet, or the retired 'both': Icchhamati.
-export const aepsProviderOf = (retailer) => (retailer?.aepsProvider === 'paysprint' ? 'paysprint' : 'icchhamati');
+export const aepsProviderOf = (retailer) =>
+  retailer?.aepsProvider === 'paysprint' || retailer?.aepsProvider === 'fingpay'
+    ? retailer.aepsProvider
+    : 'icchhamati';
 
 /** Whether the retailer is on this provider. */
 export const usesAepsProvider = (retailer, provider) => aepsProviderOf(retailer) === provider;
@@ -51,9 +54,13 @@ export const usesAepsProvider = (retailer, provider) => aepsProviderOf(retailer)
  * An Icchhamati retailer keeps every service.
  */
 export const PAYSPRINT_SERVICES = ['aeps', 'matm', 'pan', 'itr', 'lead'];
+/** Fingpay's supplied API bundle covers AEPS products and Micro ATM. */
+export const FINGPAY_SERVICES = ['aeps', 'matm'];
 
 /** Whether the provider offers this service to the retailer. */
-export const providerOffers = (retailer, key) => !usesAepsProvider(retailer, 'paysprint') || PAYSPRINT_SERVICES.includes(key);
+export const providerOffers = (retailer, key) =>
+  (!usesAepsProvider(retailer, 'paysprint') || PAYSPRINT_SERVICES.includes(key)) &&
+  (!usesAepsProvider(retailer, 'fingpay') || FINGPAY_SERVICES.includes(key));
 
 /** null for anything that is not a known provider. */
 export const parseAepsProvider = (value) => (AEPS_PROVIDERS.includes(value) ? value : null);
@@ -89,21 +96,24 @@ export const AEPS_KYC_DONE_STEPS = ['twofa', 'ready'];
 
 /** Done on Icchhamati (step), or on PaySprint (at least one bank pipe active). */
 export const icchhamatiKycDone = (retailer) => AEPS_KYC_DONE_STEPS.includes(retailer?.icchhamatiAeps?.step);
+export const fingpayKycDone = (retailer) => AEPS_KYC_DONE_STEPS.includes(retailer?.fingpayAeps?.step);
 export const paysprintKycDone = (retailer) =>
   usesAepsProvider(retailer, 'paysprint') && (retailer?.activeAepsPipes?.length ?? 0) > 0;
 
 /** KYC verified on any provider the retailer is on. */
 export const aepsKycDone = (retailer) =>
-  (usesAepsProvider(retailer, 'icchhamati') && icchhamatiKycDone(retailer)) || paysprintKycDone(retailer);
+  (usesAepsProvider(retailer, 'icchhamati') && icchhamatiKycDone(retailer)) ||
+  (usesAepsProvider(retailer, 'fingpay') && fingpayKycDone(retailer)) || paysprintKycDone(retailer);
 
 /** Mongo filters for the same rule; a retailer never seen on either provider is pending. */
 export const aepsKycDoneFilter = () => ({
   $or: [
-    { aepsProvider: { $ne: 'paysprint' }, 'icchhamatiAeps.step': { $in: AEPS_KYC_DONE_STEPS } },
+    { aepsProvider: { $nin: ['paysprint', 'fingpay'] }, 'icchhamatiAeps.step': { $in: AEPS_KYC_DONE_STEPS } },
+    { aepsProvider: 'fingpay', 'fingpayAeps.step': { $in: AEPS_KYC_DONE_STEPS } },
     { aepsProvider: 'paysprint', 'activeAepsPipes.0': { $exists: true } },
   ],
 });
 export const aepsKycPendingFilter = () => ({ $nor: aepsKycDoneFilter().$or });
 
 /** Fields aepsKycDone reads, for .select(). */
-export const AEPS_KYC_FIELDS = 'aepsProvider activeAepsPipes icchhamatiAeps.step icchhamatiAeps.stepAt';
+export const AEPS_KYC_FIELDS = 'aepsProvider activeAepsPipes icchhamatiAeps.step icchhamatiAeps.stepAt fingpayAeps.step fingpayAeps.stepAt';
