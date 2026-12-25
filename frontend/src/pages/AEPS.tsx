@@ -96,7 +96,6 @@ const AEPS = () => {
     const [bankName, setBankName] = useState("");
     const [mobileNo, setMobileNo] = useState("");
     const [amount, setAmount] = useState("");
-    const [selectedBank, setSelectedBank] = useState("");
     const [consent, setConsent] = useState(true);
 
     // AEPS Transaction OTP state - required only for withdrawals > ₹4000
@@ -172,14 +171,12 @@ const AEPS = () => {
     const [pidData, setPidData] = useState<string | null>(null);
     const [isScanning, setIsScanning] = useState(false);
 
-    // Sync dropdown with grid selection if desired
-    const handleGridBankSelect = (bank: string) => {
+    const selectBankFromHistory = (bank: string) => {
         const matchedBank = banks.find((entry) =>
             entry.name.toLowerCase() === bank.toLowerCase() ||
             entry.displayName.toLowerCase() === bank.toLowerCase()
         );
         const bankValue = matchedBank?.name || bank;
-        setSelectedBank(bankValue);
         setBankName(bankValue);
     };
 
@@ -189,7 +186,6 @@ const AEPS = () => {
         setBankName("");
         setMobileNo("");
         setAmount("");
-        setSelectedBank("");
         setPidData(null);
         invalidateOtp();
     };
@@ -267,7 +263,7 @@ const AEPS = () => {
         setAadhaarNo(tx.metadata?.aadhaar || "");
         setMobileNo(tx.metadata?.mobile || "");
         if (tx.metadata?.bankName) {
-            handleGridBankSelect(tx.metadata.bankName);
+            selectBankFromHistory(tx.metadata.bankName);
         }
     };
 
@@ -966,10 +962,10 @@ const AEPS = () => {
                 </section>
             </div>
 
-            {/* Popular banks, device, reset */}
+            {/* Biometric device and reset */}
             <section className="rounded-2xl border bg-card p-6 shadow-sm">
                 <div className="mb-4 flex items-center justify-between gap-4 flex-wrap">
-                    <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Popular banks</h3>
+                    <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Biometric device</h3>
                     <button
                         onClick={handleReset}
                         className="flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/5 px-4 py-2 text-sm font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500 hover:text-white"
@@ -979,62 +975,28 @@ const AEPS = () => {
                         Reset
                     </button>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
-                    {(isFingpay ? dynamicBanks.map((row: any) => ({ name: row.bankName, displayName: row.bankName, logo: '' })) : banks).map((bank: any) => (
-                        <label
-                            key={bank.name}
-                            className={`flex flex-col items-center justify-between gap-3 rounded-xl border bg-background/50 p-4 cursor-pointer transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md ${selectedBank === bank.name ? 'border-zinc-900 ring-2 ring-zinc-900/10 dark:border-zinc-300 dark:ring-zinc-300/20 shadow-md' : 'hover:border-zinc-400 dark:hover:border-zinc-600'}`}
-                        >
-                            <div className="h-10 flex items-center justify-center">
-                                    {bank.logo && <img
-                                    src={bank.logo}
-                                    alt={bank.displayName}
-                                    className="max-h-8 object-contain drop-shadow-sm rounded-sm"
-                                    onError={(e) => {
-                                        (e.target as HTMLImageElement).style.display = 'none';
-                                    }}
-                                />}
-                            </div>
-                            <div className="flex items-center gap-2">
+                <div className="flex flex-wrap gap-3">
+                    {['Mantra', 'Morpho', 'Startek'].map((device) => {
+                        const value = device.toLowerCase();
+                        const active = selectedDevice === value;
+                        return (
+                            <label key={device} className={`flex items-center gap-3 rounded-xl border p-2 pr-5 cursor-pointer transition-all ${active ? 'border-primary bg-primary/5 dark:bg-white/5 shadow-sm' : 'hover:bg-black/5 dark:hover:bg-white/5'}`}>
                                 <input
                                     type="radio"
-                                    name="bank"
-                                    value={bank.name}
-                                    checked={selectedBank === bank.name}
-                                    onChange={() => handleGridBankSelect(bank.name)}
-                                    className="w-3.5 h-3.5 accent-zinc-900 dark:accent-zinc-300"
+                                    name="device"
+                                    value={value}
+                                    checked={active}
+                                    onChange={() => setSelectedDevice(value)}
+                                    className="sr-only"
                                 />
-                                <span className="text-xs font-semibold text-center text-foreground">{bank.displayName}</span>
-                            </div>
-                        </label>
-                    ))}
-                </div>
-
-                <div className="mt-6 border-t pt-5">
-                    <h3 className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Biometric device</h3>
-                    <div className="flex flex-wrap gap-3">
-                        {['Mantra', 'Morpho', 'Startek'].map((device) => {
-                            const value = device.toLowerCase();
-                            const active = selectedDevice === value;
-                            return (
-                                <label key={device} className={`flex items-center gap-3 rounded-xl border p-2 pr-5 cursor-pointer transition-all ${active ? 'border-primary bg-primary/5 dark:bg-white/5 shadow-sm' : 'hover:bg-black/5 dark:hover:bg-white/5'}`}>
-                                    <input
-                                        type="radio"
-                                        name="device"
-                                        value={value}
-                                        checked={active}
-                                        onChange={() => setSelectedDevice(value)}
-                                        className="sr-only"
-                                />
-                                    <div className={`rounded-lg p-2 ring-1 ${active ? SILVER_TILE : 'bg-black/5 dark:bg-white/10 text-muted-foreground ring-transparent'}`}>
-                                        <Fingerprint className="w-5 h-5" />
-                                    </div>
-                                    <span className={`text-sm font-medium ${active ? 'text-foreground' : 'text-muted-foreground'}`}>{device}</span>
-                                    {active && <CheckCircle2 className="w-4 h-4 text-emerald-500" />}
-                                </label>
-                            );
-                        })}
-                    </div>
+                                <div className={`rounded-lg p-2 ring-1 ${active ? SILVER_TILE : 'bg-black/5 dark:bg-white/10 text-muted-foreground ring-transparent'}`}>
+                                    <Fingerprint className="w-5 h-5" />
+                                </div>
+                                <span className={`text-sm font-medium ${active ? 'text-foreground' : 'text-muted-foreground'}`}>{device}</span>
+                                {active && <CheckCircle2 className="w-4 h-4 text-emerald-500" />}
+                            </label>
+                        );
+                    })}
                 </div>
             </section>
 
