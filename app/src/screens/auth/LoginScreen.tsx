@@ -45,6 +45,11 @@ const maskEmail = (email?: string) => {
   return `${user.charAt(0)}***@${domain}`;
 };
 
+const maskMobile = (mobile: string) => {
+  const digits = mobile.replace(/\D/g, '').replace(/^91(?=[6-9]\d{9}$)/, '');
+  return digits.length === 10 ? `+91 ${digits.slice(0, 2)}***${digits.slice(-3)}` : 'your WhatsApp number';
+};
+
 // Web draws a focus ring around a bare TextInput; the field border is the ring.
 const noOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null;
 
@@ -115,6 +120,7 @@ export const LoginScreen: React.FC = () => {
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [loginMode, setLoginMode] = useState<'password' | 'otp'>('password');
   const [otp, setOtp] = useState('');
   const [isOtpStep, setIsOtpStep] = useState(false);
   const [sentTo, setSentTo] = useState('');
@@ -145,13 +151,17 @@ export const LoginScreen: React.FC = () => {
     setError('');
     setIsLoading(true);
     try {
-      const response = await api.login(identifier.trim(), password);
-      if (response.success && response.requireOtp) {
-        setMessage('');
-        setSentTo(maskEmail(response.email));
+      const response = loginMode === 'otp'
+        ? await api.sendLoginOtp(identifier.trim())
+        : await api.login(identifier.trim(), password);
+      if (response.success && loginMode === 'otp') {
+        setMessage(response.message || 'Login OTP sent.');
+        setSentTo(response.channel === 'email' ? (maskEmail(identifier.trim()) || 'your email') : maskMobile(identifier.trim()));
         setOtp('');
         setIsOtpStep(true);
         setCountdown(60);
+      } else if (response.success && response.token) {
+        await login(response.token, { ...response.user, role: response.role }, response.refreshToken);
       } else {
         setError(response.message || 'Invalid credentials. Please try again.');
       }
@@ -247,8 +257,8 @@ export const LoginScreen: React.FC = () => {
             Enter verification code
           </Text>
           <Text style={styles.otpSub}>
-            We sent a 6-digit code to{' '}
-            <Text style={styles.otpEmail}>{sentTo || `the email on ${identifier}`}</Text>
+            We sent a code to{' '}
+            <Text style={styles.otpEmail}>{sentTo || 'your registered contact'}</Text>
           </Text>
 
           <View
@@ -325,28 +335,20 @@ export const LoginScreen: React.FC = () => {
             </Text>
             <Text style={styles.subtitle}>Banking point for your shop: AEPS, money transfer, bills and more.</Text>
 
-            {/* Step indicator: the code step is reached by signing in, never skipped to. */}
+            {/* Choose a password sign-in or request a one-time code. */}
             <View style={styles.seg} accessibilityRole="tablist">
-              <View style={[styles.segItem, styles.segOn]} accessibilityRole="tab" accessibilityState={{ selected: true }}>
-                <Text style={[styles.segText, styles.segTextOn]}>Password</Text>
-              </View>
-              <Pressable
-                onPress={handleSubmit}
-                disabled={isLoading || !identifier || !password}
-                style={styles.segItem}
-                hitSlop={{ top: 8, bottom: 8 }}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: false, disabled: isLoading || !identifier || !password }}
-                accessibilityLabel="OTP. Enter your login details first to get a code"
-              >
-                <Text style={styles.segText}>OTP</Text>
+              <Pressable onPress={() => { setLoginMode('password'); setError(''); setMessage(''); }} style={[styles.segItem, loginMode === 'password' && styles.segOn]} accessibilityRole="tab" accessibilityState={{ selected: loginMode === 'password' }}>
+                <Text style={[styles.segText, loginMode === 'password' && styles.segTextOn]}>Password</Text>
+              </Pressable>
+              <Pressable onPress={() => { setLoginMode('otp'); setError(''); setMessage(''); }} disabled={isLoading} style={[styles.segItem, loginMode === 'otp' && styles.segOn]} hitSlop={{ top: 8, bottom: 8 }} accessibilityRole="tab" accessibilityState={{ selected: loginMode === 'otp', disabled: isLoading }}>
+                <Text style={[styles.segText, loginMode === 'otp' && styles.segTextOn]}>OTP</Text>
               </Pressable>
             </View>
 
             {!!error && <ErrorBanner message={error} />}
             {!!message && !error && <SuccessBanner message={message} />}
 
-            <Text style={styles.fieldLabel}>Mobile number</Text>
+            <Text style={styles.fieldLabel}>{loginMode === 'otp' ? 'Email or mobile number' : 'Mobile number, email or User ID'}</Text>
             <View style={[styles.field, focus === 'id' && styles.fieldFocus]}>
               <View style={styles.fieldRow}>
                 {isDigits && <Text style={styles.fieldValue}>+91</Text>}
@@ -355,7 +357,7 @@ export const LoginScreen: React.FC = () => {
                   onChangeText={setIdentifier}
                   onFocus={() => setFocus('id')}
                   onBlur={() => setFocus(null)}
-                  placeholder="Mobile number or User ID"
+                  placeholder={loginMode === 'otp' ? 'Email or mobile number' : 'Mobile number, email or User ID'}
                   placeholderTextColor={colors.mutedForeground}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -369,6 +371,7 @@ export const LoginScreen: React.FC = () => {
               </View>
             </View>
 
+            {loginMode === 'password' && <>
             <Text style={styles.fieldLabel}>Password</Text>
             <View style={[styles.field, focus === 'password' && styles.fieldFocus]}>
               <View style={styles.fieldRow}>
@@ -417,9 +420,10 @@ export const LoginScreen: React.FC = () => {
             >
               <Text style={styles.forgotText}>Forgot password?</Text>
             </Pressable>
+            </>}
 
-            <Button onPress={handleSubmit} disabled={!identifier || !password} loading={isLoading} fullWidth>
-              Login
+            <Button onPress={handleSubmit} disabled={!identifier.trim() || (loginMode === 'password' && !password)} loading={isLoading} fullWidth>
+              {loginMode === 'otp' ? 'Send login OTP' : 'Sign in with password'}
             </Button>
 
             <Pressable onPress={() => setSignupOpen(true)} style={styles.signup} hitSlop={{ top: 8, bottom: 8 }} accessibilityRole="button">

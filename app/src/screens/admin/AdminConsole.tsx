@@ -1,13 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, ScrollView, Switch, Linking, Platform } from 'react-native';
+import { View, Text, Pressable, ScrollView, Switch, Linking, Platform, Alert, Image } from 'react-native';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { colors, themed, radius, space, type as t } from '../../theme/colors';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { EmptyState, ErrorBanner, Segmented, SkeletonRows, SuccessBanner } from '@/components/ui/Screen';
+import { EmptyState, ErrorBanner, Row, Segmented, SkeletonRows, StatusPill, SuccessBanner, dateTime, money } from '@/components/ui/Screen';
 import { useAsync, useAction } from '@/hooks/useAsync';
 import { useInterval, useDebounce } from '@/hooks';
 import { useAuth } from '@/context/AuthContext';
 import { Sheet } from '@/components/ui/Sheet';
+import { AdminFilterButton, AdminFilterSheet } from './AdminFilterSheet';
 import { labelFor } from '@/screens/transactionText';
 import api from '@/services/api';
 
@@ -224,54 +226,26 @@ const NoticeSheet: React.FC<{ role: string; user: any; onClose: () => void }> = 
 type Money = { volume: number; count: number; adminEarned: number; distributorEarned: number; retailerEarned: number };
 
 /** The web admin Overview: KPIs, what needs attention, trend, wallets, service mix and leaders. */
-export const OverviewPanel: React.FC<{ onTab: (tab: string) => void }> = ({ onTab }) => {
+export const OverviewPanel: React.FC = () => {
   const [days, setDays] = useState('30');
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [draftDays, setDraftDays] = useState(days);
   const [metric, setMetric] = useState<'volume' | 'count' | 'adminEarned'>('volume');
   const overview = useAsync<any>(() => fetchData('/api/admin/console/overview', { days }), [days]);
   const d = overview.data;
   const failed = d?.statuses?.FAILED?.count || 0;
-
-  const queues = d
-    ? [
-        { title: 'retailer fund requests', count: d.queues.pendingRetailerFunds, tab: 'requests' },
-        { title: 'distributor fund requests', count: d.queues.pendingDistributorFunds, tab: 'requests' },
-        { title: 'open tickets', count: d.queues.openTickets },
-        { title: 'KYC pending', count: d.users.kycPending },
-        { title: 'failed transactions', count: failed },
-        { title: 'inactive accounts', count: d.users.inactive },
-      ].filter((q) => q.count > 0)
-    : [];
 
   const services: (Money & { type: string })[] = d?.byService ?? [];
   const serviceMax = Math.max(...services.map((s) => s.volume), 0);
 
   return (
     <>
-      <Segmented options={RANGES} value={days} onChange={setDays} />
+      <View style={{ alignItems: 'flex-end' }}><AdminFilterButton label={`${days} days`} onPress={() => { setDraftDays(days); setRangeOpen(true); }} count={days === '30' ? 0 : 1} /></View>
       {!!overview.error && <ErrorBanner message={overview.error} onRetry={overview.reload} />}
       {overview.loading && !d ? (
         <SkeletonRows count={6} />
       ) : d ? (
         <>
-          {queues.length === 0 ? (
-            <Text style={styles.hint}>Nothing waiting on you.</Text>
-          ) : (
-            <View style={styles.chips}>
-              {queues.map((q) => (
-                <Pressable
-                  key={q.title}
-                  onPress={q.tab ? () => onTab(q.tab!) : undefined}
-                  disabled={!q.tab}
-                  style={({ pressed }) => [styles.chip, pressed && { opacity: 0.7 }]}
-                >
-                  <Text style={styles.chipText}>
-                    <Text style={{ fontWeight: '700' }}>{num(q.count)}</Text> {q.title}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          )}
-
           <Tiles
             items={[
               { label: 'Transaction volume', value: inrShort(d.totals.volume), change: delta(d.totals.volume, d.previous.volume), hint: `${num(d.totals.count)} successful` },
@@ -340,6 +314,9 @@ export const OverviewPanel: React.FC<{ onTab: (tab: string) => void }> = ({ onTa
           />
         </>
       ) : null}
+      <AdminFilterSheet visible={rangeOpen} onClose={() => setRangeOpen(false)} title="Overview period" onReset={() => { setDays('30'); setDraftDays('30'); setRangeOpen(false); }} onApply={() => { setDays(draftDays); setRangeOpen(false); }}>
+        <View style={{ gap: space.sm }}><Text style={{ color: colors.foreground, fontWeight: '700' }}>Show data for</Text><Segmented options={RANGES} value={draftDays} onChange={setDraftDays} /></View>
+      </AdminFilterSheet>
     </>
   );
 };
@@ -360,6 +337,8 @@ const countryName = (code: string) => {
 /** Who visits shahparpay.in and the portal. Bots and admin pages are left out. */
 export const VisitorsPanel: React.FC = () => {
   const [days, setDays] = useState('30');
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [draftDays, setDraftDays] = useState(days);
   const analytics = useAsync<any>(() => fetchData('/api/admin/system/analytics', { days }), [days]);
   const d = analytics.data;
   const list = (rows: { key: string; count: number }[] = [], label = (k: string) => k) =>
@@ -367,7 +346,7 @@ export const VisitorsPanel: React.FC = () => {
 
   return (
     <>
-      <Segmented options={RANGES} value={days} onChange={setDays} />
+      <View style={{ alignItems: 'flex-end' }}><AdminFilterButton label={`${days} days`} onPress={() => { setDraftDays(days); setRangeOpen(true); }} count={days === '30' ? 0 : 1} /></View>
       <Text style={styles.hint}>Who visits shahparpay.in and the portal. Bots and admin pages are left out.</Text>
       {!!analytics.error && <ErrorBanner message={analytics.error} onRetry={analytics.reload} />}
       {analytics.loading && !d ? (
@@ -391,6 +370,9 @@ export const VisitorsPanel: React.FC = () => {
           <TopList title="Countries" rows={list(d.countries, countryName)} empty="No data yet." />
         </>
       ) : null}
+      <AdminFilterSheet visible={rangeOpen} onClose={() => setRangeOpen(false)} title="Visitor period" onReset={() => { setDays('30'); setDraftDays('30'); setRangeOpen(false); }} onApply={() => { setDays(draftDays); setRangeOpen(false); }}>
+        <View style={{ gap: space.sm }}><Text style={{ color: colors.foreground, fontWeight: '700' }}>Show data for</Text><Segmented options={RANGES} value={draftDays} onChange={setDraftDays} /></View>
+      </AdminFilterSheet>
     </>
   );
 };
@@ -660,9 +642,6 @@ const styles = themed((c) => ({
   dot: { width: 8, height: 8, borderRadius: 4 },
   meterTrack: { height: 4, borderRadius: 2, backgroundColor: c.surfaceAlt, overflow: 'hidden', marginTop: 4 },
   meterFill: { height: '100%', borderRadius: 2 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  chip: { paddingHorizontal: space.md, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: c.surfaceAlt },
-  chipText: { fontSize: t.caption, color: c.warning },
   bars: { flexDirection: 'row', alignItems: 'flex-end', height: 140, gap: 2, marginTop: space.sm },
   barSlot: { flex: 1, height: '100%', justifyContent: 'flex-end' },
   bar: { width: '100%', borderTopLeftRadius: 2, borderTopRightRadius: 2, backgroundColor: c.foreground },
@@ -689,6 +668,31 @@ const ROLES = [
   { key: 'distributor', label: 'Distributors' },
 ];
 
+/** A malformed row must not take down the whole native admin app. */
+export class AdminUsersBoundary extends React.Component<React.PropsWithChildren, { error: Error | null }> {
+  state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    console.error('[admin-users] render failed', error, info.componentStack);
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <Section title="Users" note="The users list could not be displayed.">
+          <ErrorBanner message={`Users screen error: ${this.state.error.message || 'Unknown render error'}`} />
+          <Button variant="outline" icon="refresh" onPress={() => this.setState({ error: null })}>Try again</Button>
+        </Section>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 /**
  * Find a retailer or distributor and sign in as them to fix a problem from
  * their own portal (web: UserDetail "Login as"). Ends after an hour or on
@@ -699,9 +703,21 @@ export const UsersPanel: React.FC = () => {
   const [role, setRole] = useState('retailer');
   const [q, setQ] = useState('');
   const term = useDebounce(q.trim(), 1000);
-  const users = useAsync<any>(() => fetchData('/api/admin/console/users', { role, q: term, limit: 50 }), [role, term]);
-  const rows: any[] = users.data?.rows ?? [];
+  const [verification, setVerification] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [kycFilter, setKycFilter] = useState('');
+  const [sort, setSort] = useState('newest');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filterDraft, setFilterDraft] = useState({ verification, status: statusFilter, kyc: kycFilter, sort });
+  const [page, setPage] = useState(1);
+  // Rich native cards are heavier than the web table; keep each page small so
+  // Android never has to mount dozens of nested views at once.
+  const pageSize = 12;
+  const [selectedUser, setSelectedUser] = useState<any | null>(null);
+  const users = useAsync<any>(() => fetchData('/api/admin/console/users', { role, q: term, verification, status: statusFilter, kyc: role === 'retailer' ? kycFilter : '', sort, page, limit: pageSize }), [role, term, verification, statusFilter, kycFilter, sort, page]);
+  const rows: any[] = Array.isArray(users.data?.rows) ? users.data.rows.filter(Boolean) : [];
   const [mailTo, setMailTo] = useState<any | null>(null);
+  const activeFilterCount = [verification, statusFilter, role === 'retailer' ? kycFilter : '', sort !== 'newest' ? sort : ''].filter(Boolean).length;
 
   const loginAs = useAction(async (id: string) => {
     let res: any;
@@ -716,9 +732,12 @@ export const UsersPanel: React.FC = () => {
   });
 
   return (
-    <Section title="Users" note="Login as opens their portal to fix a problem (ends after 1 hour, logged). Email sends a ready notice.">
-      <Segmented options={ROLES} value={role} onChange={setRole} />
-      <Input value={q} onChangeText={setQ} placeholder="Search name, ID, mobile or email" leftIcon="magnify" autoCapitalize="none" />
+    <Section title="Users" note="Open any account to review its wallets, activity and services.">
+      <Segmented options={ROLES} value={role} onChange={(value) => { setRole(value); setPage(1); }} />
+      <View style={usersStyles.searchRow}>
+        <View style={{ flex: 1 }}><Input value={q} onChangeText={(value) => { setQ(value); setPage(1); }} placeholder="Search name, ID, mobile or email" leftIcon="magnify" autoCapitalize="none" /></View>
+        <AdminFilterButton onPress={() => { setFilterDraft({ verification, status: statusFilter, kyc: kycFilter, sort }); setFiltersOpen(true); }} count={activeFilterCount} />
+      </View>
       {!!loginAs.error && <ErrorBanner message={loginAs.error} />}
       {!!users.error && <ErrorBanner message={users.error} />}
       {users.loading ? (
@@ -727,34 +746,207 @@ export const UsersPanel: React.FC = () => {
         <EmptyState title="No one found" />
       ) : (
         rows.map((u) => (
-          <View key={u._id} style={usersStyles.row}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={usersStyles.name} numberOfLines={1}>{u.name}</Text>
-              <Text style={usersStyles.meta} numberOfLines={1}>
-                {[u.retailerId || u.distributorId, u.contactNumber].filter((v) => typeof v === 'string').join(' · ')}
-                {u.isActive === false ? ' · Inactive' : ''}
-              </Text>
+          <View key={u._id} style={usersStyles.userCard}>
+            <Pressable onPress={() => setSelectedUser(u)} accessibilityRole="button" accessibilityLabel={`Open ${role} ${u.name}`} style={({ pressed }) => [usersStyles.userCardMain, pressed && { opacity: 0.75 }]}>
+              <View style={usersStyles.userHeading}>
+                <View style={usersStyles.avatar}>{u.profilePicture ? <Image source={{ uri: u.profilePicture }} style={usersStyles.avatarImage} /> : <Text style={usersStyles.avatarText}>{String(u.name || '?').trim().charAt(0).toUpperCase()}</Text>}</View>
+                <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                  <Text style={usersStyles.name} numberOfLines={1}>{u.name || 'Unnamed account'}</Text>
+                  <Text style={usersStyles.meta} numberOfLines={1}>{u.retailerId || u.distributorId?.distributorId || (typeof u.distributorId === 'string' ? u.distributorId : '') || role.toUpperCase()}</Text>
+                </View>
+                <StatusPill status={u.isActive === false ? 'INACTIVE' : 'ACTIVE'} />
+              </View>
+              <View style={usersStyles.details}>
+                {!!u.email && <View style={usersStyles.detailLine}><MaterialCommunityIcons name="email-outline" size={15} color={colors.mutedForeground} /><Text style={usersStyles.detailText} numberOfLines={1}>{u.email}</Text></View>}
+                {!!u.contactNumber && <View style={usersStyles.detailLine}><MaterialCommunityIcons name="phone-outline" size={15} color={colors.mutedForeground} /><Text style={usersStyles.detailText}>{u.contactNumber}</Text></View>}
+                {!!u.businessName && <View style={usersStyles.detailLine}><MaterialCommunityIcons name="store-outline" size={15} color={colors.mutedForeground} /><Text style={usersStyles.detailText} numberOfLines={1}>{u.businessName}</Text></View>}
+              </View>
+              <View style={usersStyles.statsGrid}>
+                <View style={usersStyles.statCell}><Text style={usersStyles.statLabel}>Utility</Text><Text style={usersStyles.statValue}>{money(u.mainBalance ?? u.mainWalletBalance)}</Text></View>
+                <View style={usersStyles.statCell}><Text style={usersStyles.statLabel}>{role === 'retailer' ? 'AEPS wallet' : 'Retailers'}</Text><Text style={usersStyles.statValue}>{role === 'retailer' ? money(u.aepsBalance ?? u.aepsWalletBalance) : String(u.retailerCount ?? u.retailers?.length ?? 0)}</Text></View>
+                <View style={usersStyles.statCell}><Text style={usersStyles.statLabel}>{role === 'retailer' ? 'Lifetime volume' : 'Last sign-in'}</Text><Text style={usersStyles.statValue} numberOfLines={1}>{role === 'retailer' ? money(u.lifetimeVolume ?? u.transactionVolume) : (u.lastLoginAt ? dateTime(u.lastLoginAt) : 'Not recorded')}</Text></View>
+              </View>
+              <View style={usersStyles.userFooter}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={usersStyles.meta} numberOfLines={1}>{role === 'retailer' ? `Distributor · ${u.distributorId?.name || 'Direct'}` : `Joined · ${u.createdAt ? dateTime(u.createdAt) : '—'}`}</Text>
+                  {role === 'retailer' && <Text style={usersStyles.meta} numberOfLines={1}>KYC · {(u.aepsProvider === 'paysprint' ? !!u.activeAepsPipes?.length : ['twofa', 'ready'].includes((u.aepsProvider === 'fingpay' ? u.fingpayAeps?.step : u.icchhamatiAeps?.step))) ? 'Verified' : u.verificationStatus === 'pending' ? 'Awaiting approval' : 'Pending'} · {u.lifetimeCount ?? 0} txns · Last txn {u.lastTxnAt ? dateTime(u.lastTxnAt) : 'Never'}</Text>}
+                  <Text style={usersStyles.meta} numberOfLines={1}>Last sign-in · {u.lastLoginAt ? dateTime(u.lastLoginAt) : 'Not recorded'}</Text>
+                </View>
+                <MaterialCommunityIcons name="chevron-right" size={20} color={colors.mutedForeground} />
+              </View>
+            </Pressable>
+            <View style={usersStyles.userActions}>
+              {!!u.email && <Button size="sm" variant="outline" icon="email-outline" onPress={() => setMailTo(u)} style={{ flex: 1 }}>Email</Button>}
+              {u.isActive !== false && <Button size="sm" variant="secondary" icon="login" loading={loginAs.pending} onPress={() => loginAs.run(u._id)} style={{ flex: 1 }}>Login as</Button>}
             </View>
-            {!!u.email && (
-              <Button size="sm" variant="ghost" icon="email-outline" onPress={() => setMailTo(u)}>
-                Email
-              </Button>
-            )}
-            {u.isActive !== false && (
-              <Button size="sm" variant="outline" icon="login" loading={loginAs.pending} onPress={() => loginAs.run(u._id)}>
-                Login as
-              </Button>
-            )}
           </View>
         ))
       )}
+      {!!users.data && <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingTop: space.md }}>
+        <Button size="sm" variant="outline" disabled={page <= 1} onPress={() => setPage(page - 1)} style={{ flex: 1 }}>Previous</Button>
+        <Text style={usersStyles.meta}>Page {page} · {users.data.total} total</Text>
+        <Button size="sm" variant="outline" disabled={page * pageSize >= users.data.total} onPress={() => setPage(page + 1)} style={{ flex: 1 }}>Next</Button>
+      </View>}
       {!!mailTo && <NoticeSheet role={role} user={mailTo} onClose={() => setMailTo(null)} />}
+      {!!selectedUser && <UserManagementSheet role={role as 'retailer' | 'distributor'} user={selectedUser} onClose={() => setSelectedUser(null)} onChanged={() => users.reload()} onDeleted={() => { setSelectedUser(null); users.reload(); }} onLoginAs={() => loginAs.run(selectedUser._id)} loginPending={loginAs.pending} />}
+      {filtersOpen && <AdminFilterSheet visible={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filter users" onReset={() => { setFilterDraft({ verification: '', status: '', kyc: '', sort: 'newest' }); setVerification(''); setStatusFilter(''); setKycFilter(''); setSort('newest'); setPage(1); setFiltersOpen(false); }} onApply={() => { setVerification(filterDraft.verification); setStatusFilter(filterDraft.status); setKycFilter(filterDraft.kyc); setSort(filterDraft.sort); setPage(1); setFiltersOpen(false); }}>
+        {role === 'retailer' && <View style={usersStyles.filterGroup}><Text style={usersStyles.filterTitle}>Approval</Text><Segmented options={[{ key: '', label: 'All' }, { key: 'pending', label: 'Pending approval' }, { key: 'rejected', label: 'Rejected' }]} value={filterDraft.verification} onChange={(verification) => setFilterDraft((v) => ({ ...v, verification }))} /></View>}
+        <View style={usersStyles.filterGroup}><Text style={usersStyles.filterTitle}>Account status</Text><Segmented options={[{ key: '', label: 'All accounts' }, { key: 'active', label: 'Active' }, { key: 'inactive', label: 'Inactive' }]} value={filterDraft.status} onChange={(status) => setFilterDraft((v) => ({ ...v, status }))} /></View>
+        {role === 'retailer' && <View style={usersStyles.filterGroup}><Text style={usersStyles.filterTitle}>AEPS KYC</Text><Segmented options={[{ key: '', label: 'Any KYC' }, { key: 'pending', label: 'KYC pending' }, { key: 'done', label: 'KYC complete' }]} value={filterDraft.kyc} onChange={(kyc) => setFilterDraft((v) => ({ ...v, kyc }))} /></View>}
+        <View style={usersStyles.filterGroup}><Text style={usersStyles.filterTitle}>Sort by</Text><Segmented options={[{ key: 'newest', label: 'Newest' }, { key: 'oldest', label: 'Oldest' }, { key: 'name', label: 'Name A–Z' }]} value={filterDraft.sort} onChange={(sort) => setFilterDraft((v) => ({ ...v, sort }))} /></View>
+      </AdminFilterSheet>}
     </Section>
   );
 };
 
+const ADMIN_SERVICES: [string, string][] = [['aeps','AEPS'],['matm','Micro ATM'],['dmt','DMT'],['payout','Direct Payout'],['recharge','Recharge'],['bbps','BBPS'],['pan','PAN Card'],['itr','TaxSuite Filing'],['lead','Lead Generation']];
+
+const UserManagementSheet: React.FC<{ role: 'retailer' | 'distributor'; user: any; onClose: () => void; onChanged: () => void; onDeleted: () => void; onLoginAs: () => void; loginPending: boolean }> = ({ role, user, onClose, onChanged, onDeleted, onLoginAs, loginPending }) => {
+  const [detail, setDetail] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const [provider, setProvider] = useState('icchhamati');
+  const [distributorId, setDistributorId] = useState('');
+  const [address, setAddress] = useState({ shop_address: '', shop_city: '', shop_district: '', shop_pin_code: '' });
+  const [aepsStatus, setAepsStatus] = useState<any>(null);
+  const [checkingAeps, setCheckingAeps] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const distributors = useAsync<any[]>(() => fetchData('/api/admin/distributors'), []);
+  const fetchDetail = async () => {
+    setLoading(true);
+    try { const res = await api.get(`/api/admin/console/users/${role}/${user._id}`); setDetail(res?.data); }
+    catch (err) { setDetail({ error: failure(err, 'Could not load user details') }); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { fetchDetail(); }, [role, user._id]);
+  const mutate = async (url: string, method: 'patch' | 'put', body: any) => {
+    setBusy(true);
+    try { const res = method === 'patch' ? await api.patch(url, body) : await api.put(url, body); if (!res?.success) throw new Error(res?.message || 'Update failed'); await fetchDetail(); onChanged(); }
+    catch (err) { Alert.alert('Could not update', failure(err, 'Please try again.')); }
+    finally { setBusy(false); }
+  };
+  const current = detail?.user || user;
+  useEffect(() => {
+    if (detail?.user) {
+      setProvider(detail.user.aepsProvider || 'icchhamati');
+      setDistributorId(detail.user.distributorId?._id || '');
+      setAddress({ shop_address: detail.user.businessAddress || '', shop_city: detail.user.address?.city || '', shop_district: detail.user.address?.district || '', shop_pin_code: detail.user.address?.pincode || '' });
+    }
+  }, [detail?.user?._id]);
+  const toggleService = (key: string, enabled: boolean) => {
+    const disabledServices = (current.disabledServices || []).filter((s: string) => s !== key);
+    if (!enabled) disabledServices.push(key);
+    mutate(`/api/admin/console/retailers/${user._id}/services`, 'put', { disabledServices });
+  };
+  const refreshAeps = async () => {
+    setCheckingAeps(true);
+    try { const res = await api.get(`/api/admin/console/retailers/${user._id}/aeps-status`); setAepsStatus(res?.data); await fetchDetail(); }
+    catch (err) { Alert.alert('AEPS status check failed', failure(err, 'Could not check provider status')); }
+    finally { setCheckingAeps(false); }
+  };
+  const deletePending = async () => {
+    if (deleteConfirmation !== current.retailerId) return;
+    setBusy(true);
+    try { const res = await api.delete(`/api/admin/console/retailers/${user._id}`); if (!res?.success) throw new Error(res?.message || 'Could not delete retailer'); Alert.alert('Retailer deleted', res.message || 'Retailer and their data were deleted.'); onDeleted(); }
+    catch (err) { Alert.alert('Could not delete retailer', failure(err, 'Please try again')); }
+    finally { setBusy(false); }
+  };
+  return <Sheet visible onClose={onClose} title={current.name || 'User details'} subtitle={current.retailerId || current.distributorId || current.email} icon="account-cog-outline">
+    {loading ? <SkeletonRows count={5} /> : detail?.error ? <ErrorBanner message={detail.error} /> : <View style={{ gap: space.md }}>
+      {(current.profilePicture || (role === 'retailer' && (current.aadhaarPicture || current.panPicture))) && <View style={usersStyles.preview}>
+        <Text style={usersStyles.name}>Photos and KYC documents</Text>
+        <View style={usersStyles.photoGrid}>
+          {current.profilePicture && <Pressable onPress={() => Linking.openURL(current.profilePicture)} style={usersStyles.photoTile}><Image source={{ uri: current.profilePicture }} style={usersStyles.documentImage} resizeMode="cover" /><Text style={usersStyles.meta}>Profile photo</Text></Pressable>}
+          {role === 'retailer' && current.aadhaarPicture && <Pressable onPress={() => Linking.openURL(current.aadhaarPicture)} style={usersStyles.photoTile}><Image source={{ uri: current.aadhaarPicture }} style={usersStyles.documentImage} resizeMode="cover" /><Text style={usersStyles.meta}>Aadhaar</Text></Pressable>}
+          {role === 'retailer' && current.panPicture && <Pressable onPress={() => Linking.openURL(current.panPicture)} style={usersStyles.photoTile}><Image source={{ uri: current.panPicture }} style={usersStyles.documentImage} resizeMode="cover" /><Text style={usersStyles.meta}>PAN</Text></Pressable>}
+        </View>
+      </View>}
+      <View style={usersStyles.preview}>
+        <Row label="Role / status" value={`${role} · ${current.isActive === false ? 'Inactive' : 'Active'}`} />
+        <Row label="Mobile" value={current.contactNumber || '—'} mono />
+        <Row label="Email" value={current.email || '—'} />
+        <Row label="Verification" value={current.verificationStatus || 'Approved'} />
+        <Row label="Distributor" value={current.distributorId?.name || current.distributorId?.distributorId || 'Direct'} />
+        <Row label="Main / AEPS wallet" value={`${money(detail.wallets?.main)} / ${money(detail.wallets?.aeps)}`} last />
+      </View>
+      <View style={usersStyles.preview}>
+        <Row label="Transaction volume" value={money(detail.stats?.volume)} />
+        <Row label="Successful / failed" value={`${detail.stats?.success || 0} / ${detail.stats?.failed || 0}`} />
+        <Row label="Commission earned" value={money(detail.stats?.earned)} />
+        <Row label="Last transaction" value={detail.stats?.lastTxnAt ? dateTime(detail.stats.lastTxnAt) : 'Never'} last />
+      </View>
+      <View style={{ flexDirection: 'row', gap: space.sm }}>
+        <Button size="sm" variant="outline" icon={current.isActive === false ? 'account-check-outline' : 'account-cancel-outline'} loading={busy} onPress={() => mutate(`/api/admin/console/users/${role}/${user._id}/status`, 'patch', { isActive: current.isActive === false })} style={{ flex: 1 }}>{current.isActive === false ? 'Activate' : 'Deactivate'}</Button>
+        {current.isActive !== false && <Button size="sm" icon="login" loading={loginPending} onPress={onLoginAs} style={{ flex: 1 }}>Login as</Button>}
+      </View>
+      {role === 'retailer' && <>
+        <Text style={usersStyles.name}>AEPS provider</Text>
+        <Segmented options={[{ key: 'icchhamati', label: 'Icchhamati' }, { key: 'paysprint', label: 'PaySprint' }, { key: 'fingpay', label: 'Fingpay' }]} value={provider} onChange={(aepsProvider) => { setProvider(aepsProvider); if (current.verificationStatus !== 'pending') mutate(`/api/admin/console/retailers/${user._id}/services`, 'put', { disabledServices: current.disabledServices || [], aepsProvider }); }} />
+        <Text style={usersStyles.name}>Retailer services</Text>
+        {ADMIN_SERVICES.map(([key, label]) => <View key={key} style={usersStyles.row}><Text style={[usersStyles.name, { flex: 1 }]}>{label}</Text><Switch value={!(current.disabledServices || []).includes(key)} onValueChange={(enabled) => toggleService(key, enabled)} disabled={busy} /></View>)}
+        {current.verificationStatus === 'pending' && <>
+          {current.signupSource === 'self' && <>
+            <Text style={usersStyles.name}>Place retailer under</Text>
+            <Segmented options={[...(current.signupSource === 'self' ? [{ key: '', label: 'Admin' }] : []), ...(distributors.data || []).map((d: any) => ({ key: d._id, label: d.name || d.distributorId }))]} value={distributorId} onChange={setDistributorId} />
+          </>}
+          <Input label="Rejection reason (required to reject)" value={note} onChangeText={setNote} multiline />
+          <View style={{ flexDirection: 'row', gap: space.sm }}>
+            <Button size="sm" icon="check" loading={busy} disabled={current.signupSource === 'self' && !current.signupFeePaidAt} onPress={() => mutate(`/api/admin/console/retailers/${user._id}/verification`, 'patch', { status: 'approved', aepsProvider: provider, distributorId: distributorId || null })} style={{ flex: 1 }}>Approve</Button>
+            <Button size="sm" variant="destructive" icon="close" loading={busy} disabled={!note.trim()} onPress={() => mutate(`/api/admin/console/retailers/${user._id}/verification`, 'patch', { status: 'rejected', note })} style={{ flex: 1 }}>Reject</Button>
+          </View>
+          {current.signupSource === 'self' && !current.signupFeePaidAt && <Text style={usersStyles.meta}>Cannot approve until the ₹99 signup charge is paid.</Text>}
+        </>}
+        {!!current.icchhamatiAeps?.outletId && !current.isMerchantKycComplete && <View style={{ gap: space.sm, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: space.sm }}>
+          <Text style={usersStyles.name}>Icchhamati AEPS shop address</Text>
+          <Input label="Shop address" value={address.shop_address} onChangeText={(shop_address) => setAddress((v) => ({ ...v, shop_address }))} />
+          <Input label="City" value={address.shop_city} onChangeText={(shop_city) => setAddress((v) => ({ ...v, shop_city }))} />
+          <Input label="District" value={address.shop_district} onChangeText={(shop_district) => setAddress((v) => ({ ...v, shop_district }))} />
+          <Input label="Pincode" value={address.shop_pin_code} onChangeText={(shop_pin_code) => setAddress((v) => ({ ...v, shop_pin_code: shop_pin_code.replace(/\D/g, '').slice(0, 6) }))} keyboardType="number-pad" maxLength={6} />
+          <Button size="sm" variant="outline" loading={busy} onPress={() => mutate(`/api/admin/console/retailers/${user._id}/aeps-address`, 'put', address)}>Update shop address</Button>
+          <Button size="sm" variant="outline" icon="refresh" loading={checkingAeps} onPress={refreshAeps}>Check live AEPS status</Button>
+          {!!aepsStatus && <Text style={usersStyles.meta}>{JSON.stringify(aepsStatus)}</Text>}
+        </View>}
+        {!!detail.recentTransactions?.length && <><Text style={usersStyles.name}>Recent transactions</Text>{detail.recentTransactions.slice(0, 8).map((tx: any) => <Row key={tx._id} label={String(tx.type || 'TXN').replace(/_/g, ' ')} value={`${money(tx.amount)} · ${tx.status}`} />)}</>}
+      </>}
+      {role === 'retailer' && current.verificationStatus !== 'pending' && <>
+        <Text style={usersStyles.name}>Distributor</Text>
+        <Segmented options={[...(current.signupSource === 'self' ? [{ key: '', label: 'Admin' }] : []), ...(distributors.data || []).map((d: any) => ({ key: d._id, label: d.name || d.distributorId }))]} value={distributorId} onChange={setDistributorId} />
+        <Button size="sm" variant="outline" disabled={busy || distributorId === (current.distributorId?._id || '')} loading={busy} onPress={() => mutate(`/api/admin/console/retailers/${user._id}/distributor`, 'patch', { distributorId: distributorId || null })}>Save distributor</Button>
+      </>}
+      {role === 'retailer' && ['pending', 'rejected'].includes(current.verificationStatus) && <>
+        <Input label={`Type ${current.retailerId} to permanently delete this pending retailer`} value={deleteConfirmation} onChangeText={setDeleteConfirmation} autoCapitalize="characters" />
+        <Button size="sm" variant="destructive" icon="delete-outline" disabled={busy || deleteConfirmation !== current.retailerId} loading={busy} onPress={deletePending}>Delete retailer and stored data</Button>
+      </>}
+      {!!detail.fundRequests?.length && <><Text style={usersStyles.name}>Fund requests</Text>{detail.fundRequests.map((item: any) => <Row key={item._id} label={`${money(item.amount)} · ${item.transactionMode || ''}`} value={item.status} />)}</>}
+      {!!detail.activity?.length && <><Text style={usersStyles.name}>Recent activity</Text>{detail.activity.slice(0, 10).map((item: any) => <Row key={item._id} label={item.summary || item.action} value={dateTime(item.createdAt)} />)}</>}
+      {role === 'distributor' && !!detail.retailers?.length && <><Text style={usersStyles.name}>Retailers · {detail.retailers.length}</Text>{detail.retailers.map((retailer: any) => <Row key={retailer._id} label={retailer.name} value={`${retailer.retailerId} · ${money(retailer.volume)} · ${retailer.count} txns`} />)}</>}
+    </View>}
+  </Sheet>;
+};
+
 const usersStyles = themed((c) => ({
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, borderBottomWidth: 1, borderBottomColor: c.border },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  userCard: { borderWidth: 1, borderColor: c.border, borderRadius: radius.lg, backgroundColor: c.card, marginTop: space.sm, overflow: 'hidden' },
+  userCardMain: { padding: space.md, gap: space.md },
+  userHeading: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  avatar: { width: 42, height: 42, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surfaceAlt },
+  avatarImage: { width: 42, height: 42, borderRadius: radius.pill },
+  photoGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  photoTile: { width: 92, gap: 4 },
+  documentImage: { width: 92, height: 92, borderRadius: radius.md, backgroundColor: c.surfaceAlt },
+  avatarText: { color: c.foreground, fontSize: t.bodyLg, fontWeight: '700' },
+  details: { gap: space.xs },
+  detailLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  detailText: { flex: 1, color: c.mutedForeground, fontSize: t.small },
+  statsGrid: { flexDirection: 'row', borderWidth: 1, borderColor: c.border, borderRadius: radius.md, backgroundColor: c.surface, overflow: 'hidden' },
+  statCell: { flex: 1, minWidth: 0, padding: space.sm, gap: 3, borderRightWidth: 1, borderColor: c.border },
+  statLabel: { color: c.mutedForeground, fontSize: 10, fontWeight: '600' },
+  statValue: { color: c.foreground, fontSize: t.caption, fontWeight: '700' },
+  userFooter: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  userActions: { flexDirection: 'row', gap: space.sm, padding: space.md, paddingTop: 0 },
+  filterGroup: { gap: space.sm },
+  filterTitle: { color: c.foreground, fontSize: t.body, fontWeight: '700' },
   name: { fontSize: t.body, fontWeight: '600', color: c.foreground },
   meta: { fontSize: t.small, color: c.mutedForeground },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },

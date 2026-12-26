@@ -81,8 +81,10 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
   if (!token) return null;
 
   const bare = BARE.has(route.name);
-  // A flat tab destination: large title, no back arrow, and the bottom bar.
-  const root = tabs.some((tb) => tb.route === route.name && !tb.raised);
+  // The admin portal is its own root; its destinations live in the portal
+  // drawer, so the retailer/distributor bottom navigation is not rendered.
+  const adminRoot = user?.role === 'admin' && route.name === 'AdminPortal';
+  const root = adminRoot || tabs.some((tb) => tb.route === route.name && !tb.raised);
 
   return (
     <View style={styles.container}>
@@ -103,7 +105,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
 
       {/* Only the flat tab destinations carry the bar (mockup 03, 05, 15, 16);
           a task screen keeps the whole height for its own form and button. */}
-      {root && (
+      {root && tabs.length > 0 && (
         <BottomTabBar
           tabs={tabs}
           activeRoute={route.name}

@@ -50,6 +50,17 @@ const SHOP_PHOTOS = [
 /** The scanner model name the provider registers: "Mantra", "Morpho"… */
 export const providerDeviceName = (brand: DeviceBrand) => brand[0].toUpperCase() + brand.slice(1);
 
+/** The provider sometimes returns a placeholder (for example, `not`) as its
+ * rejection remark. Don't present that fragment as a useful KYC reason. */
+const videoKycRemark = (remark?: string | null) => {
+  const value = String(remark ?? '').trim();
+  if (!value) return null;
+  if (/^(not|no|none|null|undefined|false|0|n\/?a|-)$/i.test(value)) {
+    return 'The provider sent this submission back but did not include a clear reason. Please retake both shop photos and your PAN-card video, then upload them again.';
+  }
+  return value;
+};
+
 const TITLES: Record<IcchStep, string> = {
   register: 'Shop & settlement bank',
   pan: 'Verify PAN',
@@ -229,7 +240,7 @@ const StepBody: React.FC<{
     case 'video':
       return (
         <>
-          {!!status.remarks && <Banner tone="error" message={`Sent back by the provider: ${status.remarks}`} />}
+          {!!videoKycRemark(status.remarks) && <Banner tone="error" message={`Sent back by the provider: ${videoKycRemark(status.remarks)}`} />}
           <Text style={styles.body}>Two photos of your shop, then a short video of yourself holding your PAN card inside it.</Text>
           {SHOP_PHOTOS.map(({ key, label }) => (
             <Button

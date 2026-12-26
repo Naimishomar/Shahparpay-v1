@@ -190,6 +190,8 @@ const CreateRetailerWizard = ({
     formData, setFormData, parentName, merchantCode,
     aadhaarPicture, setAadhaarPicture, panPicture, setPanPicture, profilePicture, setProfilePicture,
     otpSent, sendingOtp, isEmailVerified, verifyingEmail, onSendOtp, onVerifyEmail, onResetEmail,
+    mobileOtpSent = false, sendingMobileOtp = false, isMobileVerified = false, verifyingMobile = false,
+    onSendMobileOtp, onVerifyMobile, onResetMobile,
     isLoading, message, onSubmit, kind = 'retailer', self = false,
 }: {
     formData: RetailerForm;
@@ -203,6 +205,8 @@ const CreateRetailerWizard = ({
     // and cannot be expected to read out a code, so retailers skip it.
     otpSent?: boolean; sendingOtp?: boolean; isEmailVerified?: boolean; verifyingEmail?: boolean;
     onSendOtp?: () => void; onVerifyEmail?: () => void; onResetEmail?: () => void;
+    mobileOtpSent?: boolean; sendingMobileOtp?: boolean; isMobileVerified?: boolean; verifyingMobile?: boolean;
+    onSendMobileOtp?: () => void; onVerifyMobile?: () => void; onResetMobile?: () => void;
     isLoading: boolean;
     message: string;
     onSubmit: (e: React.FormEvent) => void;
@@ -216,7 +220,8 @@ const CreateRetailerWizard = ({
     const showPackages = isRetailer && !self;
     const STEPS = showPackages ? RETAILER_STEPS : DISTRIBUTOR_STEPS;
     const noun = isRetailer ? 'retailer' : 'distributor';
-    const needsOtp = !isRetailer || self;
+    const needsEmailOtp = !isRetailer;
+    const needsMobileOtp = self;
     // On the public signup page the labels read in sentence case, like the rest of the site.
     // The public signup and the admin/distributor portals share the public site's controls;
     // the retailer portal never shows this wizard, but anything else keeps the portal set.
@@ -267,8 +272,8 @@ const CreateRetailerWizard = ({
         {
             ...(!v('firstName').trim() && { firstName: 'Required' }),
             ...(!v('lastName').trim() && { lastName: 'Required' }),
-            ...(!/^\S+@\S+\.\S+$/.test(v('email')) ? { email: 'Enter a valid email' } : needsOtp && !isEmailVerified ? { email: 'Verify this email with the OTP' } : {}),
-            ...(!MOBILE.test(v('contactNumber')) && { contactNumber: 'Enter a 10-digit mobile number' }),
+            ...(!/^\S+@\S+\.\S+$/.test(v('email')) ? { email: 'Enter a valid email' } : needsEmailOtp && !isEmailVerified ? { email: 'Verify this email with the OTP' } : {}),
+            ...(!MOBILE.test(v('contactNumber')) ? { contactNumber: 'Enter a 10-digit mobile number' } : needsMobileOtp && !isMobileVerified ? { contactNumber: 'Verify this mobile number with WhatsApp OTP' } : {}),
             ...(!v('dob') && { dob: 'Required' }),
             ...(v('password').length < 6 && { password: 'At least 6 characters' }),
         },
@@ -412,14 +417,14 @@ const CreateRetailerWizard = ({
                                 </div>
                             </Field>
 
-                            <Field label="Email" required error={err('email')} hint={!needsOtp || isEmailVerified ? undefined : 'We send a 6-digit code to confirm the address.'} className="md:col-span-2">
+                            <Field label="Email" required error={err('email')} hint={!needsEmailOtp || isEmailVerified ? undefined : 'We send a 6-digit code to confirm the address.'} className="md:col-span-2">
                                 <div className="flex gap-2">
                                     <div className="relative flex-1">
                                         <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                                        {text('email', { type: 'email', placeholder: 'name@example.com', disabled: needsOtp && otpSent, className: `${inputCls('email')} pl-9 disabled:opacity-70` })}
-                                        {isEmailVerified && <CheckCircle2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-500" />}
+                                        {text('email', { type: 'email', placeholder: 'name@example.com', disabled: needsEmailOtp && otpSent, className: `${inputCls('email')} pl-9 disabled:opacity-70` })}
+                                        {needsEmailOtp && isEmailVerified && <CheckCircle2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-500" />}
                                     </div>
-                                    {!needsOtp ? null : !otpSent ? (
+                                    {!needsEmailOtp ? null : !otpSent ? (
                                         <button type="button" onClick={onSendOtp} disabled={sendingOtp || !/^\S+@\S+\.\S+$/.test(v('email'))} className={C.secondary}>
                                             {sendingOtp ? <Loader2 size={16} className="animate-spin" /> : null} Send OTP
                                         </button>
@@ -427,7 +432,7 @@ const CreateRetailerWizard = ({
                                         <button type="button" onClick={onResetEmail} className={C.secondary}>Change</button>
                                     ) : null}
                                 </div>
-                                {needsOtp && otpSent && !isEmailVerified && (
+                                {needsEmailOtp && otpSent && !isEmailVerified && (
                                     <div className="mt-2 flex gap-2 animate-in fade-in">
                                         <input
                                             value={v('otp')}
@@ -443,11 +448,35 @@ const CreateRetailerWizard = ({
                                 )}
                             </Field>
 
-                            <Field label="Mobile" required error={err('contactNumber')}>
-                                <div className="flex">
-                                    <span className={C.prefix}>+91</span>
-                                    {text('contactNumber', { inputMode: 'numeric', placeholder: '98765 43210', className: `${inputCls('contactNumber')} rounded-l-none` }, (s) => s.replace(/\D/g, '').slice(0, 10))}
+                            <Field label="Mobile" required error={err('contactNumber')} hint={needsMobileOtp && !isMobileVerified ? 'We send a verification code to this number on WhatsApp.' : undefined}>
+                                <div className="flex gap-2">
+                                    <div className="relative flex flex-1">
+                                        <span className={C.prefix}>+91</span>
+                                        {text('contactNumber', { inputMode: 'numeric', placeholder: '98765 43210', disabled: needsMobileOtp && mobileOtpSent, className: `${inputCls('contactNumber')} rounded-l-none disabled:opacity-70` }, (s) => s.replace(/\D/g, '').slice(0, 10))}
+                                        {needsMobileOtp && isMobileVerified && <CheckCircle2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-500" />}
+                                    </div>
+                                    {!needsMobileOtp ? null : !mobileOtpSent ? (
+                                        <button type="button" onClick={onSendMobileOtp} disabled={sendingMobileOtp || !MOBILE.test(v('contactNumber'))} className={C.secondary}>
+                                            {sendingMobileOtp ? <Loader2 size={16} className="animate-spin" /> : null} Send WhatsApp OTP
+                                        </button>
+                                    ) : !isMobileVerified ? (
+                                        <button type="button" onClick={onResetMobile} className={C.secondary}>Change</button>
+                                    ) : null}
                                 </div>
+                                {needsMobileOtp && mobileOtpSent && !isMobileVerified && (
+                                    <div className="mt-2 flex gap-2 animate-in fade-in">
+                                        <input
+                                            value={v('otp')}
+                                            onChange={(e) => set('otp', e.target.value.replace(/\D/g, '').slice(0, 8))}
+                                            placeholder="OTP code"
+                                            inputMode="numeric"
+                                            className={`${C.input} font-mono tracking-[0.4em]`}
+                                        />
+                                        <button type="button" onClick={onVerifyMobile} disabled={verifyingMobile || v('otp').length < 6} className={C.primary}>
+                                            {verifyingMobile ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />} Verify
+                                        </button>
+                                    </div>
+                                )}
                             </Field>
                             <Field label="Date of birth" required error={err('dob')}>
                                 {text('dob', { type: 'date', max: new Date().toISOString().slice(0, 10), className: `${inputCls('dob')} dark:[color-scheme:dark]` })}
@@ -666,8 +695,8 @@ const CreateRetailerWizard = ({
                     <ApplicationPreview
                         rows={[
                             { label: 'Name', value: [v('firstName'), v('lastName')].filter((x) => x.trim()).join(' '), ok: !!(v('firstName').trim() && v('lastName').trim()) },
-                            { label: 'Email', value: v('email'), ok: !!isEmailVerified, note: isEmailVerified ? undefined : otpSent ? 'Enter the OTP' : 'Not verified yet' },
-                            { label: 'Mobile', value: v('contactNumber') && `+91 ${v('contactNumber')}`, ok: MOBILE.test(v('contactNumber')) && !!v('dob') },
+                            { label: 'Email', value: v('email'), ok: /^\S+@\S+\.\S+$/.test(v('email')) },
+                            { label: 'Mobile', value: v('contactNumber') && `+91 ${v('contactNumber')}`, ok: MOBILE.test(v('contactNumber')) && !!v('dob') && isMobileVerified },
                             { label: 'Aadhaar', value: v('aadhaarNumber') && `XXXX XXXX ${v('aadhaarNumber').slice(-4).padStart(4, '•')}`, ok: AADHAAR.test(v('aadhaarNumber')) && !!aadhaarPicture },
                             { label: 'PAN', value: v('panNumber'), ok: PAN.test(v('panNumber')) && !!panPicture },
                             { label: 'Shop', value: [v('businessName'), v('city')].filter((x) => x.trim()).join(', '), ok: !!(v('businessName') && v('businessAddress') && v('city') && v('district') && v('state')) },
@@ -679,8 +708,8 @@ const CreateRetailerWizard = ({
                         <p className={`${LBL} mb-4`}>Checklist</p>
                         <ul className="space-y-3 text-sm">
                             {[
-                                needsOtp ? ['Email verified', isEmailVerified] : ['Valid email', /^\S+@\S+\.\S+$/.test(v('email'))],
-                                ['Mobile & date of birth', MOBILE.test(v('contactNumber')) && !!v('dob')],
+                                needsEmailOtp ? ['Email verified', isEmailVerified] : ['Valid email', /^\S+@\S+\.\S+$/.test(v('email'))],
+                                [needsMobileOtp ? 'WhatsApp mobile verified & date of birth' : 'Mobile & date of birth', MOBILE.test(v('contactNumber')) && !!v('dob') && (!needsMobileOtp || isMobileVerified)],
                                 [isRetailer ? 'Aadhaar number & photo' : 'Aadhaar number', AADHAAR.test(v('aadhaarNumber')) && (!isRetailer || !!aadhaarPicture)],
                                 [isRetailer ? 'PAN number & photo' : 'PAN number', PAN.test(v('panNumber')) && (!isRetailer || !!panPicture)],
                                 ['Shop address', !!(v('businessName') && v('businessAddress') && v('city') && v('district') && v('state'))],

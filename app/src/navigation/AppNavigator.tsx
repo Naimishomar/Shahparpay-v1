@@ -132,8 +132,9 @@ const RETAILER_SCREENS: [string, React.ComponentType<any>][] = ([
 const ADMIN_SCREENS: [string, React.ComponentType<any>][] = [
   ['AdminPortal', AdminPortalScreen],
   ['Profile', ProfileScreen],
-  ...COMMON_SCREENS,
-  ...REPORT_SCREENS,
+  // Admin support and transactions live inside the AdminPortal drawer.
+  // Keep notifications here for the shared header bell.
+  ['Notifications', NotificationsScreen],
 ];
 
 const DISTRIBUTOR_SCREENS: [string, React.ComponentType<any>][] = [

@@ -12,7 +12,7 @@ const resolveBaseUrl = () => {
   // Metro's host, so a dev build on a device reaches the laptop running the
   // API rather than the device's own loopback.
   const host = Constants.expoConfig?.hostUri?.split(':')[0];
-  if (host) return `http://${host}:3000`;
+  if (__DEV__ && host) return `http://${host}:3000`;
 
   // No env var and no Metro host means a standalone build shipped without
   // EXPO_PUBLIC_BACKEND_URL — every request then goes to the handset's own
@@ -25,7 +25,9 @@ const resolveBaseUrl = () => {
         'never reaches the EAS build.'
     );
   }
-  return 'http://localhost:3000';
+  // eas.json build-profile env values are not injected into `eas update`.
+  // Never let a production OTA silently point a handset at its own localhost.
+  return __DEV__ ? 'http://localhost:3000' : 'https://api.shahparpay.com';
 };
 
 export const BASE_URL = resolveBaseUrl();
@@ -90,11 +92,14 @@ export const cacheTtlFor = (url: string): number => {
 /** Endpoints that legitimately answer 401 while logged out. */
 const PUBLIC_AUTH_PATHS = [
   API_ENDPOINTS.auth.login,
+  API_ENDPOINTS.auth.sendLoginOtp,
   API_ENDPOINTS.auth.verifyOtp,
   API_ENDPOINTS.auth.refreshToken,
   API_ENDPOINTS.auth.sendVerificationOtp,
   API_ENDPOINTS.auth.verifyEmailOtp,
   API_ENDPOINTS.auth.signupRetailer,
+  API_ENDPOINTS.auth.sendSignupMobileOtp,
+  API_ENDPOINTS.auth.verifySignupMobileOtp,
   API_ENDPOINTS.auth.aadhaarAddress,
 ];
 
@@ -340,7 +345,7 @@ class ApiService {
       if (file) form.append(key, file as any);
     });
     const response = await this.client.put<T>(url, form, {
-      headers: { 'Content-Type': 'multipart/form-data' },
+      headers: { 'Content-Type': undefined },
       transformRequest: (data) => data,
     });
     return response.data;
@@ -349,6 +354,10 @@ class ApiService {
   // Auth endpoints
   async login(identifier: string, password: string) {
     return this.post(API_ENDPOINTS.auth.login, { identifier, password });
+  }
+
+  async sendLoginOtp(identifier: string) {
+    return this.post(API_ENDPOINTS.auth.sendLoginOtp, { identifier });
   }
 
   async verifyOtp(identifier: string, otp: string) {
@@ -371,6 +380,14 @@ class ApiService {
 
   async verifyEmailOtp(email: string, otp: string) {
     return this.post(API_ENDPOINTS.auth.verifyEmailOtp, { email, otp });
+  }
+
+  async sendSignupMobileOtp(contactNumber: string) {
+    return this.post(API_ENDPOINTS.auth.sendSignupMobileOtp, { contactNumber });
+  }
+
+  async verifySignupMobileOtp(contactNumber: string, otp: string) {
+    return this.post(API_ENDPOINTS.auth.verifySignupMobileOtp, { contactNumber, otp });
   }
 
   async getPaysprintOnboardUrl(merchantId: string, isNew: boolean, pipe?: string, callbackUrl?: string) {

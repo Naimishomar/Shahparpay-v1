@@ -29,7 +29,7 @@ const ADDRESS_KEYS = ['city', 'landmark', 'district', 'state'];
 
 /**
  * Public retailer self signup, as in the app: the distributor's onboarding form
- * with an email OTP, posted to /signup-retailer. The account waits for an admin,
+ * with a WhatsApp mobile OTP, posted to /signup-retailer. The account waits for an admin,
  * who approves it and picks the distributor.
  */
 const Signup: React.FC = () => {
@@ -41,8 +41,9 @@ const Signup: React.FC = () => {
     const [profilePicture, setProfilePicture] = useState<File | null>(null);
     const [otpSent, setOtpSent] = useState(false);
     const [sendingOtp, setSendingOtp] = useState(false);
-    const [isEmailVerified, setIsEmailVerified] = useState(false);
-    const [verifyingEmail, setVerifyingEmail] = useState(false);
+    const [isMobileVerified, setIsMobileVerified] = useState(false);
+    const [verifyingMobile, setVerifyingMobile] = useState(false);
+    const [mobileVerificationToken, setMobileVerificationToken] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [message, setMessage] = useState('');
     const [done, setDone] = useState(false);
@@ -64,36 +65,38 @@ const Signup: React.FC = () => {
 
     const sendOtp = async () => {
         setSendingOtp(true);
-        const data = await post('send-verification-otp', { email: formData.email, name: `${formData.firstName} ${formData.lastName}`.trim() });
+        const data = await post('signup/send-mobile-otp', { contactNumber: formData.contactNumber });
         setSendingOtp(false);
         if (data.success) {
             setOtpSent(true);
-            toast.success('OTP sent to your email');
+            toast.success('OTP sent to your WhatsApp');
         } else toast.error(data.message || 'Could not send the OTP');
     };
 
-    const verifyEmail = async () => {
-        setVerifyingEmail(true);
-        const data = await post('verify-email-otp', { email: formData.email, otp: formData.otp });
-        setVerifyingEmail(false);
+    const verifyMobile = async () => {
+        setVerifyingMobile(true);
+        const data = await post('signup/verify-mobile-otp', { contactNumber: formData.contactNumber, otp: formData.otp });
+        setVerifyingMobile(false);
         if (data.success) {
-            setIsEmailVerified(true);
-            toast.success('Email verified');
+            setIsMobileVerified(true);
+            setMobileVerificationToken(data.mobileVerificationToken);
+            toast.success('Mobile number verified');
         } else toast.error(data.message || 'Invalid OTP');
     };
 
     const submit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!isEmailVerified) return toast.error('Verify your email first.');
+        if (!isMobileVerified || !mobileVerificationToken) return toast.error('Verify your mobile number first.');
         if (!aadhaarPicture || !panPicture) return toast.error('Upload the Aadhaar and PAN photos.');
 
         const data = new FormData();
         Object.entries(formData).forEach(([key, value]) => {
-            if (!ADDRESS_KEYS.includes(key)) data.append(key, String(value));
+            if (!ADDRESS_KEYS.includes(key) && key !== 'otp') data.append(key, String(value));
         });
         data.append('address', JSON.stringify(Object.fromEntries(ADDRESS_KEYS.map((k) => [k, formData[k]]))));
         data.append('disabledServices', '[]');
         data.append('merchantCode', merchantCode);
+        data.append('mobileVerificationToken', mobileVerificationToken);
         data.append('aadhaarPicture', aadhaarPicture);
         data.append('panPicture', panPicture);
         if (profilePicture) data.append('profilePicture', profilePicture);
@@ -192,15 +195,16 @@ const Signup: React.FC = () => {
                                 aadhaarPicture={aadhaarPicture} setAadhaarPicture={setAadhaarPicture}
                                 panPicture={panPicture} setPanPicture={setPanPicture}
                                 profilePicture={profilePicture} setProfilePicture={setProfilePicture}
-                                otpSent={otpSent}
-                                sendingOtp={sendingOtp}
-                                isEmailVerified={isEmailVerified}
-                                verifyingEmail={verifyingEmail}
-                                onSendOtp={sendOtp}
-                                onVerifyEmail={verifyEmail}
-                                onResetEmail={() => {
+                                mobileOtpSent={otpSent}
+                                sendingMobileOtp={sendingOtp}
+                                isMobileVerified={isMobileVerified}
+                                verifyingMobile={verifyingMobile}
+                                onSendMobileOtp={sendOtp}
+                                onVerifyMobile={verifyMobile}
+                                onResetMobile={() => {
                                     setOtpSent(false);
-                                    setIsEmailVerified(false);
+                                    setIsMobileVerified(false);
+                                    setMobileVerificationToken('');
                                     setFormData({ ...formData, otp: '' });
                                 }}
                                 isLoading={isLoading}

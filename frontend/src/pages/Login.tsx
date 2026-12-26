@@ -39,6 +39,7 @@ const Login: React.FC = () => {
     const [rememberMe, setRememberMe] = useState(true);
     const [acceptTerms, setAcceptTerms] = useState(true);
     const [isOtpStep, setIsOtpStep] = useState(false);
+    const [loginMode, setLoginMode] = useState<'password' | 'otp'>('password');
 
     // Forgot Password State
     const [isForgotMode, setIsForgotMode] = useState(false);
@@ -145,19 +146,24 @@ const Login: React.FC = () => {
         const trimmedIdentifier = identifier.trim();
 
         try {
-            const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/auth/login`, {
+            const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/auth/${loginMode === 'otp' ? 'login/send-otp' : 'login'}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'include',
-                body: JSON.stringify({ identifier: trimmedIdentifier, password })
+                body: JSON.stringify({ identifier: trimmedIdentifier, ...(loginMode === 'password' ? { password } : {}) })
             });
             const data = await response.json();
 
-            if (data.success && data.requireOtp) {
+            if (data.success && loginMode === 'otp') {
                 setMessage(data.message);
                 setIsOtpStep(true);
                 setIsLoading(false);
                 setCountdown(60);
+            } else if (data.success && data.token) {
+                login(data.token, { ...data.user, role: data.role }, data.refreshToken);
+                if (data.role === 'admin') navigate('/admin');
+                else if (data.role === 'distributor') navigate('/distributor');
+                else navigate('/dashboard');
             } else {
                 setError(data.message || 'Invalid credentials. Please verify and try again.');
                 setIsLoading(false);
@@ -178,17 +184,15 @@ const Login: React.FC = () => {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'include',
-                body: JSON.stringify({ identifier, otp })
+                body: JSON.stringify({ identifier: identifier.trim(), otp })
             });
             const data = await response.json();
 
             if (data.success) {
                 login(data.token, { ...data.user, role: data.role }, data.refreshToken);
-                setTimeout(() => {
-                    if (data.role === 'admin') navigate('/admin');
-                    else if (data.role === 'distributor') navigate('/distributor');
-                    else navigate('/dashboard');
-                }, 500);
+                if (data.role === 'admin') navigate('/admin');
+                else if (data.role === 'distributor') navigate('/distributor');
+                else navigate('/dashboard');
             } else {
                 setError(data.message || 'Invalid OTP code.');
                 setIsLoading(false);
@@ -207,7 +211,9 @@ const Login: React.FC = () => {
             ? 'Enter your registered User ID, email or mobile to receive a password reset OTP.'
             : `Enter the 6-digit OTP sent to ${forgotMaskedEmail || 'your registered email'} and choose a new password.`
         : isOtpStep
-        ? 'Enter the 6-digit verification code sent to your registered contact.'
+        ? `Enter the code sent to ${identifier.includes('@') ? 'your email' : 'your WhatsApp number'}.`
+        : loginMode === 'otp'
+        ? 'Enter your registered email for an email code, or mobile number for a WhatsApp code.'
         : 'Use your registered credentials to open your dashboard.';
     const backToSignIn = () => {
         setIsForgotMode(false);
@@ -353,7 +359,7 @@ const Login: React.FC = () => {
                     ) : !isOtpStep ? (
                         <form onSubmit={handleSubmit} className="mt-8 space-y-6">
                             <label className={LABEL}>
-                                User ID, email or mobile
+                                {loginMode === 'otp' ? 'Email or mobile number' : 'User ID, email or mobile'}
                                 <input
                                     type="text"
                                     value={identifier}
@@ -365,7 +371,7 @@ const Login: React.FC = () => {
                                 />
                             </label>
 
-                            <div>
+                            {loginMode === 'password' && <div>
                                 <div className="flex items-center justify-between">
                                     <label htmlFor="login-password" className={LABEL}>Password</label>
                                     <button
@@ -392,7 +398,7 @@ const Login: React.FC = () => {
                                     required
                                     disabled={isLoading}
                                 />
-                            </div>
+                            </div>}
 
                             <div className="space-y-3">
                                 <label className="flex cursor-pointer items-center gap-3 text-sm text-[var(--lp-fg-2)]">
@@ -410,8 +416,15 @@ const Login: React.FC = () => {
                                 </label>
                             </div>
 
-                            <button type="submit" disabled={isLoading || !identifier.trim() || !password || !acceptTerms} className={`${BTN_PRIMARY} w-full`}>
-                                {isLoading ? <Spinner /> : 'Sign in'}
+                            <button type="submit" disabled={isLoading || !identifier.trim() || (loginMode === 'password' && !password) || !acceptTerms} className={`${BTN_PRIMARY} w-full`}>
+                                {isLoading ? <Spinner /> : loginMode === 'otp' ? 'Send login OTP' : 'Sign in with password'}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => { setLoginMode(loginMode === 'password' ? 'otp' : 'password'); setError(''); setMessage(''); }}
+                                className={`${LINK} block w-full text-center`}
+                            >
+                                {loginMode === 'password' ? 'Sign in with OTP instead' : 'Sign in with password instead'}
                             </button>
                         </form>
                     ) : (
@@ -423,10 +436,10 @@ const Login: React.FC = () => {
                                     inputMode="numeric"
                                     autoComplete="one-time-code"
                                     value={otp}
-                                    onChange={(e) => setOtp(e.target.value)}
+                                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 8))}
                                     className={OTP_INPUT}
                                     required
-                                    maxLength={6}
+                                    maxLength={8}
                                     disabled={isLoading}
                                     autoFocus
                                 />
@@ -435,7 +448,7 @@ const Login: React.FC = () => {
                                 {isLoading ? <Spinner /> : 'Verify and continue'}
                             </button>
                             <div className="flex items-center justify-between">
-                                <button type="button" onClick={() => setIsOtpStep(false)} className={BACK}>Change details</button>
+                                <button type="button" onClick={() => { setIsOtpStep(false); setOtp(''); setMessage(''); }} className={BACK}>Change details</button>
                                 <button type="button" onClick={() => handleSubmit()} disabled={countdown > 0 || isLoading} className={LINK}>
                                     {countdown > 0 ? <>Resend code in <span className="lp-figure">{countdown}s</span></> : 'Resend code'}
                                 </button>

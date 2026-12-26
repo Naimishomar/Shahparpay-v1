@@ -139,11 +139,8 @@ export const RETAILER_TABS: TabEntry[] = [
   { key: 'support', name: 'Help', route: 'Support', icon: 'help-circle-outline', iconActive: 'help-circle' },
 ];
 
-export const ADMIN_TABS: TabEntry[] = [
-  { key: 'home', name: 'Overview', route: 'AdminPortal', icon: 'view-dashboard-outline', iconActive: 'view-dashboard' },
-  { key: 'reports', name: 'Reports', route: 'Reports', icon: 'chart-box-outline', iconActive: 'chart-box' },
-  { key: 'support', name: 'Support', route: 'Support', icon: 'headset', iconActive: 'headset' },
-];
+/** Admin destinations live in AdminPortal's own section drawer, not the retailer tab bar. */
+export const ADMIN_TABS: TabEntry[] = [];
 
 export const DISTRIBUTOR_TABS: TabEntry[] = [
   { key: 'home', name: 'Overview', route: 'DistributorPortal', icon: 'view-dashboard-outline', iconActive: 'view-dashboard' },
@@ -218,7 +215,10 @@ export const SERVICE_METRICS: { key: string; label: string; icon: string }[] = [
 export const API_ENDPOINTS = {
   auth: {
     login: '/api/auth/login',
+    sendLoginOtp: '/api/auth/login/send-otp',
     verifyOtp: '/api/auth/verify-login-otp',
+    sendSignupMobileOtp: '/api/auth/signup/send-mobile-otp',
+    verifySignupMobileOtp: '/api/auth/signup/verify-mobile-otp',
     logout: '/api/auth/logout',
     refreshToken: '/api/auth/refresh-token',
     sendVerificationOtp: '/api/auth/send-verification-otp',

@@ -67,9 +67,9 @@ export const OnboardMemberSheet: React.FC<{
   const spec = KIND[kind];
   const self = kind === 'self';
   const isRetailer = kind !== 'distributor';
-  // Retailers may be onboarded remotely and cannot read out an OTP, so only
-  // distributors (and a retailer signing up themselves) verify their email.
-  const needsOtp = kind !== 'retailer';
+  // Distributor onboarding confirms email; public self-signup confirms the mobile on WhatsApp.
+  const needsEmailOtp = kind === 'distributor';
+  const needsMobileOtp = self;
   const { user, login } = useAuth();
   const parentName = (user as { name?: string } | null)?.name || 'you';
   const steps = ['Account', 'KYC & business', isRetailer && !self ? 'Services & branding' : 'Branding', 'Review'];
@@ -90,6 +90,8 @@ export const OnboardMemberSheet: React.FC<{
   const [emailOtp, setEmailOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [emailVerified, setEmailVerified] = useState(false);
+  const [mobileVerified, setMobileVerified] = useState(false);
+  const [mobileVerificationToken, setMobileVerificationToken] = useState('');
   const [contactNumber, setContactNumber] = useState('');
   const [dob, setDob] = useState('');
   const [password, setPassword] = useState('');
@@ -140,16 +142,25 @@ export const OnboardMemberSheet: React.FC<{
     setServices(Object.fromEntries(SERVICES.map((svc) => [svc.key, value])));
 
   const sendOtp = useAction(async () => {
-    const res = await api.sendVerificationOtp(email.trim(), `${firstName} ${lastName}`.trim());
+    const res = self
+      ? await api.sendSignupMobileOtp(contactNumber)
+      : await api.sendVerificationOtp(email.trim(), `${firstName} ${lastName}`.trim());
     if (!res.success) throw new Error(res.message || 'Failed to send OTP.');
     setOtpSent(true);
     return res;
   });
 
   const verifyOtp = useAction(async () => {
-    const res = await api.verifyEmailOtp(email.trim(), emailOtp.trim());
-    if (!res.success) throw new Error(res.message || 'Invalid Email OTP.');
-    setEmailVerified(true);
+    const res = self
+      ? await api.verifySignupMobileOtp(contactNumber, emailOtp.trim())
+      : await api.verifyEmailOtp(email.trim(), emailOtp.trim());
+    if (!res.success) throw new Error(res.message || 'Invalid OTP.');
+    if (self) {
+      setMobileVerified(true);
+      setMobileVerificationToken(res.mobileVerificationToken);
+    } else {
+      setEmailVerified(true);
+    }
     return res;
   });
 
@@ -164,7 +175,8 @@ export const OnboardMemberSheet: React.FC<{
         contactNumber,
         password,
         dob,
-        ...(needsOtp ? { otp: emailOtp } : {}),
+        ...(needsEmailOtp ? { otp: emailOtp } : {}),
+        ...(self ? { mobileVerificationToken } : {}),
         businessName,
         businessAddress,
         // Nested field: multer flattens the form, so the controller parses this.
@@ -207,8 +219,9 @@ export const OnboardMemberSheet: React.FC<{
     !firstName.trim() ? 'First name: Required'
       : !lastName.trim() ? 'Last name: Required'
       : !EMAIL_RE.test(email) ? 'Enter a valid email'
-      : needsOtp && !emailVerified ? 'Verify this email with the OTP'
+      : needsEmailOtp && !emailVerified ? 'Verify this email with the OTP'
       : !MOBILE_RE.test(contactNumber) ? 'Enter a 10-digit mobile number'
+      : needsMobileOtp && !mobileVerified ? 'Verify this mobile number with WhatsApp OTP'
       : !dob ? 'Date of birth: Required'
       : password.length < 6 ? 'Password: At least 6 characters'
       : null,
@@ -376,11 +389,11 @@ export const OnboardMemberSheet: React.FC<{
                 autoCapitalize="none"
                 autoComplete="email"
                 leftIcon="email-outline"
-                editable={!(needsOtp && otpSent)}
-                helperText={needsOtp && !emailVerified ? 'We send a 6-digit code to confirm the address.' : undefined}
+                editable={!(needsEmailOtp && otpSent)}
+                helperText={needsEmailOtp && !emailVerified ? 'We send a 6-digit code to confirm the address.' : undefined}
               />
 
-              {needsOtp && (emailVerified ? (
+              {needsEmailOtp && (emailVerified ? (
                 <Banner tone="success" message="Email verified successfully!" />
               ) : (
                 <>
@@ -429,7 +442,45 @@ export const OnboardMemberSheet: React.FC<{
                 keyboardType="number-pad"
                 leftIcon="phone-outline"
                 helperText="+91"
+                editable={!(needsMobileOtp && otpSent)}
               />
+              {needsMobileOtp && (mobileVerified ? (
+                <Banner tone="success" message="Mobile number verified successfully!" />
+              ) : (
+                <>
+                  {!!sendOtp.error && <Banner tone="error" message={sendOtp.error} />}
+                  {!!verifyOtp.error && <Banner tone="error" message={verifyOtp.error} />}
+                  {!otpSent ? (
+                    <Button variant="outline" icon="message-text-outline" onPress={sendOtp.run} loading={sendOtp.pending} disabled={!MOBILE_RE.test(contactNumber)} fullWidth>
+                      Send WhatsApp OTP
+                    </Button>
+                  ) : (
+                    <>
+                      <Input
+                        label="WhatsApp OTP"
+                        value={emailOtp}
+                        onChangeText={(v) => setEmailOtp(v.replace(/\D/g, '').slice(0, 8))}
+                        keyboardType="number-pad"
+                        maxLength={8}
+                        leftIcon="message-check-outline"
+                        placeholder="Enter code"
+                      />
+                      <View style={styles.footerRow}>
+                        <Button
+                          variant="secondary"
+                          onPress={() => { setOtpSent(false); setEmailOtp(''); setMobileVerificationToken(''); }}
+                          style={styles.flex}
+                        >
+                          Change
+                        </Button>
+                        <Button icon="shield-check-outline" onPress={verifyOtp.run} loading={verifyOtp.pending} disabled={emailOtp.length < 6} style={styles.flex}>
+                          Verify
+                        </Button>
+                      </View>
+                    </>
+                  )}
+                </>
+              ))}
               <Input
                 label="Date of birth"
                 required
