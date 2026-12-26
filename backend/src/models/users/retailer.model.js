@@ -179,6 +179,7 @@ const retailerSchema = new mongoose.Schema(
       draftId: { type: Number, default: null },
       deviceIMEI: { type: String, default: null },
       deviceName: { type: String, default: null },
+      aadhaarBankIIN: { type: String, default: null },
       // The onboarding step last seen (see onboardingStep), so a distributor
       // can see who is stuck where without asking the provider for everyone.
       step: { type: String, default: null },

@@ -15,6 +15,7 @@ import Otp from '../models/otp.model.js';
 import { parseDisabledServices } from '../utils/services.js';
 import { logActivity } from '../utils/activity.js';
 import { sendEmailOTP } from '../utils/email.js';
+import { normalizeIndianMobile, sendWhatsAppOtp, verifyWhatsAppOtp } from '../utils/openwaOtp.js';
 import {
   onboardMerchant,
   sendAadhaarOtp,
@@ -72,7 +73,8 @@ export const registerAdmin = async (req, res) => {
   }
 };
 
-// Unified login for all roles
+// Unified login for all roles. Password login is a single-factor flow; users
+// who want a one-time code use the separate /login/send-otp endpoint.
 export const loginUser = async (req, res) => {
   try {
     const { identifier, password } = req.body;
@@ -116,25 +118,53 @@ export const loginUser = async (req, res) => {
     if (!user.isActive)
       return res.status(403).json({ success: false, message: 'Account is inactive.' });
 
-    // Generate OTP
-    const otpCode = await Otp.issue(user.email);
-
-    const emailSent = await sendEmailOTP(user.email, user.name || 'User', otpCode);
-    if (!emailSent) {
-      return res.status(500).json({ success: false, message: 'Failed to send OTP email.' });
-    }
-
-    return res.status(200).json({
-      success: true,
-      message: 'OTP sent to your email',
-      email: user.email,
-      requireOtp: true,
-    });
+    logActivity({ req, actor: { _id: user._id, role, name: user.name }, action: 'auth.login', summary: 'Signed in with password' });
+    return res.status(200).json({ success: true, message: 'Login successful', ...issueSession(req, res, user, role) });
   } catch (error) {
     console.error('Login Error:', error);
     return res
       .status(500)
       .json({ success: false, message: 'Internal server error', error: error.message });
+  }
+};
+
+const findUserForOtpLogin = async (identifier) => {
+  const raw = String(identifier ?? '').trim();
+  const mobile = normalizeIndianMobile(raw);
+  const email = raw.toLowerCase();
+  if (!mobile && !/^\S+@\S+\.\S+$/.test(email)) return null;
+  const query = mobile ? { contactNumber: mobile.slice(2) } : { email };
+  for (const [Model, role] of [[Admin, 'admin'], [Distributor, 'distributor'], [Retailer, 'retailer']]) {
+    let user = await Model.findOne(query);
+    if (user) {
+      if (role === 'retailer') user = await user.populate('distributorId', 'distributorId name');
+      return { user, role, channel: mobile ? 'whatsapp' : 'email', destination: mobile ? mobile : email };
+    }
+  }
+  return null;
+};
+
+export const sendLoginOtp = async (req, res) => {
+  try {
+    const identifier = String(req.body?.identifier ?? '').trim();
+    const target = await findUserForOtpLogin(identifier);
+    if (!target || !target.user.isActive) {
+      return res.status(401).json({ success: false, message: 'No active account found for that email or mobile number.' });
+    }
+
+    if (target.channel === 'whatsapp') {
+      const sent = await sendWhatsAppOtp(target.destination);
+      if (!sent) return res.status(502).json({ success: false, message: 'WhatsApp OTP could not be sent. Please try again.' });
+      return res.status(200).json({ success: true, channel: 'whatsapp', message: 'OTP sent to your WhatsApp number.' });
+    }
+
+    const otpCode = await Otp.issue(target.user.email);
+    const sent = await sendEmailOTP(target.user.email, target.user.name || 'User', otpCode);
+    if (!sent) return res.status(502).json({ success: false, message: 'Email OTP could not be sent. Please try again.' });
+    return res.status(200).json({ success: true, channel: 'email', message: `OTP sent to ${target.user.email}.` });
+  } catch (error) {
+    console.error('Send login OTP error:', error.message);
+    return res.status(502).json({ success: false, message: 'OTP could not be sent. Please try again.' });
   }
 };
 
@@ -203,33 +233,19 @@ export const verifyLoginOtp = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Identifier and OTP are required.' });
     }
 
-    let user = await Admin.findOne({
-      $or: [{ adminId: identifier }, { email: identifier }, { contactNumber: identifier }],
-    });
-    let role = 'admin';
-
-    if (!user) {
-      user = await Distributor.findOne({
-        $or: [{ distributorId: identifier }, { email: identifier }, { contactNumber: identifier }],
-      });
-      role = 'distributor';
+    const target = await findUserForOtpLogin(identifier);
+    if (!target || !target.user.isActive) {
+      return res.status(400).json({ success: false, message: 'Invalid or expired OTP.' });
     }
-
-    if (!user) {
-      user = await Retailer.findOne({
-        $or: [{ retailerId: identifier }, { email: identifier }, { contactNumber: identifier }],
-      }).populate('distributorId', 'distributorId name');
-      role = 'retailer';
-    }
-
-    if (!user) return res.status(404).json({ success: false, message: 'User not found.' });
-
-    if (!(await Otp.consume(user.email, otp))) {
+    const verified = target.channel === 'whatsapp'
+      ? await verifyWhatsAppOtp(target.destination, otp)
+      : await Otp.consume(target.user.email, otp);
+    if (!verified) {
       return res.status(400).json({ success: false, message: 'Invalid or expired OTP.' });
     }
 
-    logActivity({ req, actor: { _id: user._id, role, name: user.name }, action: 'auth.login', summary: 'Signed in' });
-    return res.status(200).json({ success: true, message: 'Login successful', ...issueSession(req, res, user, role) });
+    logActivity({ req, actor: { _id: target.user._id, role: target.role, name: target.user.name }, action: 'auth.login', summary: `Signed in with ${target.channel} OTP` });
+    return res.status(200).json({ success: true, message: 'Login successful', ...issueSession(req, res, target.user, target.role) });
   } catch (error) {
     console.error('Verify OTP Error:', error);
     return res.status(500).json({ success: false, message: 'Internal server error' });
@@ -609,16 +625,61 @@ export const createDistributor = async (req, res) => {
 
 /**
  * POST /signup-retailer (public, multipart): a retailer signs up from the app
- * with the distributor's form. The email must carry a fresh OTP. The account
+ * with the distributor's form. The mobile number must carry a fresh WhatsApp OTP. The account
  * waits for an admin, who approves it and picks the distributor.
  */
 export const signupRetailer = async (req, res) => {
-  const { email, otp } = req.body || {};
-  if (!email || !otp || !(await Otp.check(email, otp))) {
-    return res.status(400).json({ success: false, message: 'Verify your email with the OTP first.' });
+  const { contactNumber, mobileVerificationToken } = req.body || {};
+  const mobile = normalizeIndianMobile(contactNumber);
+  if (!mobile || !mobileVerificationToken) {
+    return res.status(400).json({ success: false, message: 'Verify your mobile number with the WhatsApp OTP first.' });
+  }
+  try {
+    const claims = jwt.verify(mobileVerificationToken, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    if (claims.purpose !== 'signup-mobile' || claims.phone !== mobile) throw new Error('Wrong mobile verification token');
+  } catch {
+    return res.status(400).json({ success: false, message: 'Mobile verification expired. Verify your number again.' });
   }
   req.selfSignup = true;
   return createRetailer(req, res);
+};
+
+export const sendSignupMobileOtp = async (req, res) => {
+  try {
+    const mobile = normalizeIndianMobile(req.body?.contactNumber);
+    if (!mobile) return res.status(400).json({ success: false, message: 'Enter a valid 10-digit Indian mobile number.' });
+    const contactNumber = mobile.slice(2);
+    const exists = await Promise.all([
+      Admin.exists({ contactNumber }),
+      Distributor.exists({ contactNumber }),
+      Retailer.exists({ contactNumber }),
+    ]);
+    if (exists.some(Boolean)) return res.status(400).json({ success: false, message: 'This mobile number is already registered.' });
+    const sent = await sendWhatsAppOtp(mobile);
+    if (!sent) return res.status(502).json({ success: false, message: 'WhatsApp OTP could not be sent. Please try again.' });
+    return res.status(200).json({ success: true, message: 'OTP sent to your WhatsApp number.' });
+  } catch (error) {
+    console.error('Send signup mobile OTP error:', error.message);
+    return res.status(502).json({ success: false, message: 'WhatsApp OTP could not be sent. Please try again.' });
+  }
+};
+
+export const verifySignupMobileOtp = async (req, res) => {
+  try {
+    const mobile = normalizeIndianMobile(req.body?.contactNumber);
+    if (!mobile || !req.body?.otp) return res.status(400).json({ success: false, message: 'Mobile number and OTP are required.' });
+    const verified = await verifyWhatsAppOtp(mobile, req.body.otp);
+    if (!verified) return res.status(400).json({ success: false, message: 'Invalid or expired OTP.' });
+    const mobileVerificationToken = jwt.sign(
+      { purpose: 'signup-mobile', phone: mobile },
+      process.env.JWT_SECRET,
+      { expiresIn: '10m', algorithm: 'HS256' }
+    );
+    return res.status(200).json({ success: true, message: 'Mobile number verified.', mobileVerificationToken });
+  } catch (error) {
+    console.error('Verify signup mobile OTP error:', error.message);
+    return res.status(502).json({ success: false, message: 'OTP verification could not be completed. Please try again.' });
+  }
 };
 
 export const createRetailer = async (req, res) => {

@@ -1,7 +1,10 @@
 import { Router } from 'express';
 import {
   loginUser,
+  sendLoginOtp,
   verifyLoginOtp,
+  sendSignupMobileOtp,
+  verifySignupMobileOtp,
   sendVerificationOtp,
   sendPasswordOtp,
   createDistributor,
@@ -30,7 +33,10 @@ import { requireAepsProvider } from '../middlewares/service.middleware.js';
 const router = Router();
 
 router.post('/login', authLimiter, loginUser);
+router.post('/login/send-otp', authLimiter, sendLoginOtp);
 router.post('/verify-login-otp', authLimiter, verifyLoginOtp);
+router.post('/signup/send-mobile-otp', authLimiter, sendSignupMobileOtp);
+router.post('/signup/verify-mobile-otp', authLimiter, verifySignupMobileOtp);
 router.post('/forgot-password', authLimiter, forgotPassword);
 router.post('/reset-password', authLimiter, resetPassword);
 router.post('/send-verification-otp', authLimiter, sendVerificationOtp);

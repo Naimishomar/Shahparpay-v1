@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'backend/**'
+      - 'OpenWA-OTP/**'
       - '.github/workflows/deploy-backend.yml'
   workflow_dispatch:
 

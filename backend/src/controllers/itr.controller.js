@@ -8,6 +8,7 @@ import {
   settleCommissions,
   updateWalletAtomically,
 } from '../utils/wallet.util.js';
+import { getEsevaCoreBaseUrl, getEsevaCredentials, postEsevaWithAgentSync } from '../utils/esevaAgent.util.js';
 
 /**
  * 1. Launch ITR Filing Session (returns redirection URL from eSevaTech)
@@ -33,32 +34,30 @@ export const launchItrFiling = async (req, res) => {
       });
     }
 
-    const partner_unique_id = process.env.ESEVATECH_PARTNER_UNIQUE_ID;
-    const secret_key = process.env.ESEVATECH_SECRET_KEY;
-
-    if (!partner_unique_id || !secret_key) {
+    const creds = getEsevaCredentials();
+    if (creds.error) {
       return res.status(500).json({
         success: false,
-        message:
-          'eSevaTech configuration is missing on the server. Please check environment variables.',
+        message: creds.error,
       });
     }
 
     const agent_unique_id = retailer.retailerId;
 
     const data = {
-      partner_unique_id,
+      partner_unique_id: creds.partner_unique_id,
       agent_unique_id,
-      secret_key,
+      secret_key: creds.secret_key,
     };
 
     console.log(`[ITR Launch] Launching ITR session for Agent ID: ${agent_unique_id}`);
 
-    const response = await axios.post('https://esevatech.in/api/core/main/genLive.php', data, {
-      headers: { 'Content-Type': 'application/json' },
+    const { result } = await postEsevaWithAgentSync({
+      url: `${getEsevaCoreBaseUrl()}/genLive.php`,
+      payload: data,
+      retailer,
+      logTag: '[ITR Launch]',
     });
-
-    const result = response.data;
 
     if (result && result.success) {
       return res.status(200).json({
