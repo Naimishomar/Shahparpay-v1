@@ -87,9 +87,9 @@ export const fingpayPost = async (path, payload, { timeout = 60000, encrypt = tr
     });
     logIntegration('provider_response', {
       provider: 'fingpay', method: 'POST', path, httpStatus: response.status,
-      providerStatus: response.data?.apiStatusCode ?? response.data?.responseCode,
+      providerStatus: response.data?.apiStatusCode ?? response.data?.responseCode ?? response.data?.statusCode,
       durationMs: Date.now() - startedAt,
-      providerMessage: response.data?.apiStatusMessage ?? response.data?.responseMessage ?? null,
+      providerMessage: response.data?.apiStatusMessage ?? response.data?.responseMessage ?? response.data?.data?.remarks ?? response.data?.message ?? null,
     });
     return response.data;
   } catch (error) {
@@ -189,5 +189,8 @@ export const fingpayUpiThreeWayRecon = async (transaction) => {
 export const fingpaySucceeded = (data) =>
   data?.apiStatus === true || data?.status === true || String(data?.responseCode || '') === '00';
 
-export const fingpayMessage = (data, fallback = 'Fingpay could not complete the request.') =>
-  String(data?.apiStatusMessage || data?.responseMessage || data?.message || fallback);
+export const fingpayMessage = (data, fallback = 'Fingpay could not complete the request.') => {
+  const msg = String(data?.apiStatusMessage || data?.responseMessage || data?.message || fallback).trim();
+  const remarks = String(data?.data?.remarks || '').trim();
+  return remarks && !msg.toLowerCase().includes(remarks.toLowerCase()) ? `${msg} — ${remarks}` : msg;
+};
