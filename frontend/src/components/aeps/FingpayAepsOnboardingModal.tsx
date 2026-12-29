@@ -15,6 +15,8 @@ type Props = {
 const api = `${import.meta.env.VITE_BACKEND_URL}/api/aeps/fingpay`;
 const tokenConfig = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
 
+const randomMerchantLoginId = () => `FP${Math.floor(100000 + Math.random() * 900000)}`;
+
 export default function FingpayAepsOnboardingModal({ open, status, location, onClose, onChanged }: Props) {
   const [step, setStep] = useState(status?.step || 'register');
   const [busy, setBusy] = useState(false);
@@ -24,7 +26,7 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(Boolean(status?.ekycOtpSent));
   const [types, setTypes] = useState<{ code: string; label: string }[]>([]);
-  const [form, setForm] = useState({ merchantLoginId: '', merchantLoginPin: '', shopAddress: '', city: '', district: '', state: '', stateCode: '', pincode: '', bankName: '', bankIIN: status?.bankIIN || '', accountNumber: '', ifsc: '', branch: '', accountName: '', companyType: '' });
+  const [form, setForm] = useState({ merchantLoginId: randomMerchantLoginId(), merchantLoginPin: '', shopAddress: '', city: '', district: '', state: '', stateCode: '', pincode: '', bankName: '', bankIIN: status?.bankIIN || '', accountNumber: '', ifsc: '', branch: '', accountName: '', companyType: '' });
   const [error, setError] = useState('');
   const [banks, setBanks] = useState<{ iinno: string; bankName: string }[]>([]);
   const [states, setStates] = useState<{ code: string; label: string }[]>([]);
@@ -103,7 +105,8 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
     <div className="no-scrollbar max-h-[92dvh] w-full min-w-0 max-w-xl overflow-x-hidden overflow-y-auto rounded-2xl border bg-background p-5 shadow-2xl">
       <div className="mb-4 flex items-center justify-between"><div><h2 className="text-lg font-semibold">{currentStep === 'register' ? 'Fingpay merchant registration' : currentStep === 'ekyc' ? 'Fingpay eKYC' : currentStep === 'ekyc_biometric' ? 'Complete merchant eKYC' : currentStep === 'twofa' ? 'Fingpay daily login' : 'Fingpay AEPS ready'}</h2><p className="text-sm text-muted-foreground">Fingpay direct AEPS onboarding</p></div><button onClick={onClose} className="rounded-lg p-2" aria-label="Close"><X size={18} /></button></div>
       {currentStep === 'register' ? <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-        {field('merchantLoginId', 'Merchant login ID')}{field('merchantLoginPin', 'Merchant PIN', 'password')}
+        {field('merchantLoginId', 'Merchant login ID (auto-generated)')}
+        <label className="grid min-w-0 gap-1 text-sm"><span className="min-w-0">Merchant PIN</span><input className="w-full min-w-0 max-w-full rounded-lg border bg-background px-3 py-2" value={form.merchantLoginPin} onChange={(e) => setForm((value) => ({ ...value, merchantLoginPin: e.target.value.replace(/\D/g, '').slice(0, 4) }))} type="password" inputMode="numeric" maxLength={4} /><span className="text-xs text-muted-foreground">Create a 4-digit PIN for this merchant</span></label>
         {field('shopAddress', 'Shop address')}{field('city', 'City')}{field('district', 'District')}
         <label className="grid min-w-0 gap-1 text-sm"><span>State</span><select className="w-full min-w-0 max-w-full rounded-lg border bg-background px-3 py-2" value={form.stateCode} onChange={(event) => { const row = states.find((item) => item.code === event.target.value); setForm((value) => ({ ...value, state: row?.label || '', stateCode: event.target.value })); }}><option value="">Select Fingpay state</option>{states.map((row) => <option key={row.code} value={row.code}>{row.label}</option>)}</select></label>
         {field('pincode', 'Shop pincode', 'number')}

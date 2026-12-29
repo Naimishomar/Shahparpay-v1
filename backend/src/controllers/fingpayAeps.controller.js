@@ -271,12 +271,12 @@ export const registerFingpayMerchant = async (req, res) => {
     const merchantPanImage = uploadedImage('merchantPanImage');
     const maskedAadharImage = uploadedImage('maskedAadharImage');
     const backgroundImageOfShop = uploadedImage('backgroundImageOfShop');
-    const merchantLoginId = safe(b.merchantLoginId);
+    const merchantLoginId = safe(b.merchantLoginId) || `FP${crypto.randomInt(100000, 1000000)}`;
     const merchantLoginPin = safe(b.merchantLoginPin);
     const required = ['shopAddress', 'city', 'district', 'state', 'pincode', 'bankName', 'accountNumber', 'ifsc', 'branch', 'accountName'];
     const missing = required.filter((key) => !safe(b[key]));
-    if (!merchantLoginId || !/^[A-Za-z0-9]{5,25}$/.test(merchantLoginId)) missing.push('merchantLoginId');
-    if (!/^\d{4,8}$/.test(merchantLoginPin)) missing.push('merchantLoginPin');
+    if (!/^[A-Za-z0-9]{5,25}$/.test(merchantLoginId)) missing.push('merchantLoginId');
+    if (!/^\d{4}$/.test(merchantLoginPin)) missing.push('merchantLoginPin');
     if (!Number.isInteger(Number(b.companyType)) || Number(b.companyType) <= 0) missing.push('companyType');
     if (!/^\d{5,8}$/.test(digits(b.bankIIN))) missing.push('bankIIN');
     if (!/^\d+$/.test(digits(b.stateCode))) missing.push('stateCode');
