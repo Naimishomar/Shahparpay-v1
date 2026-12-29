@@ -316,6 +316,8 @@ export const registerFingpayMerchant = async (req, res) => {
       return res.status(409).json({ success: false, message: 'Complete retailer PAN and Aadhaar KYC before Fingpay registration.' });
     }
     const config = fingpayConfig();
+    const gstinNumber = safe(retailer.gstNumber) || safe(process.env.FINGPAY_SUPER_MERCHANT_GSTIN);
+    const companyOrShopPan = safe(process.env.FINGPAY_SUPER_MERCHANT_PAN).toUpperCase() || safe(retailer.panNumber).toUpperCase();
     const payload = {
       username: config.superMerchantLoginId,
       password: md5(config.superMerchantPassword),
@@ -336,8 +338,8 @@ export const registerFingpayMerchant = async (req, res) => {
         kyc: {
           userPan: safe(retailer.panNumber).toUpperCase(),
           aadhaarNumber: digits(retailer.aadhaarNumber),
-          companyOrShopPan: safe(retailer.panNumber).toUpperCase(),
-          ...(safe(retailer.gstNumber) ? { gstinNumber: safe(retailer.gstNumber) } : {}),
+          companyOrShopPan,
+          ...(gstinNumber ? { gstinNumber } : {}),
           merchantPanImage,
           maskedAadharImage,
           shopAndPanImage: 'true',
@@ -372,7 +374,7 @@ export const registerFingpayMerchant = async (req, res) => {
         cancelledChequeImages: 'false',
         physicalVerification: 'false',
         certificateOfIncorporationImage: 'false',
-        vedioKycWithLatLongData: 'false',
+        vedioKycWithLatLongData: 'True',
       },
     };
     const response = await fingpayPost('/fpaepsweb/api/onboarding/merchant/php/creation/v2', payload, {
@@ -488,6 +490,8 @@ export const checkFingpayMerchantKycStatus = async (req, res) => {
     if (!retailer) return res.status(404).json({ success: false, message: 'Retailer not found.' });
     if (!retailer.fingpayAeps?.merchantLoginId) return res.status(409).json({ success: false, message: 'Complete Fingpay merchant registration first.' });
     const kycType = String(req.body?.kycType || 'EKYC').toUpperCase() === 'BEKYC' ? 'BeKYC' : 'EKYC';
+    const gstinNumber = safe(retailer.gstNumber) || safe(process.env.FINGPAY_SUPER_MERCHANT_GSTIN);
+    const companyOrShopPan = safe(process.env.FINGPAY_SUPER_MERCHANT_PAN).toUpperCase() || safe(retailer.panNumber).toUpperCase();
     const payload = {
       merchantLoginId: retailer.fingpayAeps.merchantLoginId,
       superMerchantId: Number(fingpayConfig().superMerchantId),
@@ -664,6 +668,8 @@ export const transactFingpayAeps = async (req, res) => {
 
     const config = fingpayConfig();
     const refKey = type === 'BE' ? 'merchantTransactionId' : 'merchantTranId';
+    const gstinNumber = safe(retailer.gstNumber) || safe(process.env.FINGPAY_SUPER_MERCHANT_GSTIN);
+    const companyOrShopPan = safe(process.env.FINGPAY_SUPER_MERCHANT_PAN).toUpperCase() || safe(retailer.panNumber).toUpperCase();
     const payload = {
       mobileNumber: mobile,
       paymentType: 'B',
