@@ -186,11 +186,13 @@ export const getFingpayAepsStatus = async (req, res) => {
 
     const step = retailer.fingpayAeps?.step || (retailer.fingpayAeps?.merchantLoginId ? 'ekyc' : 'register');
     const ready = fingpayKycDone(retailer) && fingpayDailyAuthToday(retailer);
+    const merchantLoginId = retailer.fingpayAeps?.merchantLoginId || await previewFingpayMerchantLoginId();
     return res.status(200).json({
       success: true,
       data: {
         step,
         outletId: null,
+        merchantLoginId,
         profile: profileFor(retailer),
         isMerchantKycComplete: fingpayKycDone(retailer),
         isDailyAuthDoneToday: ready,
@@ -257,6 +259,14 @@ export const getFingpayAepsBanks = async (_req, res) => {
   }
 };
 
+const formatFingpayMerchantLoginId = (seq) => `SP${String(1000 + seq).padStart(6, '0')}`;
+
+const previewFingpayMerchantLoginId = async () => {
+  const doc = await Retailer.db.collection('counters').findOne({ _id: 'fingpay_merchant_login_id' });
+  const current = Number(doc?.seq ?? 0);
+  return formatFingpayMerchantLoginId(current + 1);
+};
+
 const nextFingpayMerchantLoginId = async () => {
   const result = await Retailer.db.collection('counters').findOneAndUpdate(
     { _id: 'fingpay_merchant_login_id' },
@@ -264,7 +274,7 @@ const nextFingpayMerchantLoginId = async () => {
     { upsert: true, returnDocument: 'after' }
   );
   const seq = Number(result?.seq ?? result?.value?.seq ?? 1);
-  return `SP${String(1000 + seq).padStart(6, '0')}`;
+  return formatFingpayMerchantLoginId(seq);
 };
 
 /** Create the Fingpay merchant directly; identity always comes from our KYC record. */
@@ -281,7 +291,7 @@ export const registerFingpayMerchant = async (req, res) => {
     const merchantPanImage = uploadedImage('merchantPanImage');
     const maskedAadharImage = uploadedImage('maskedAadharImage');
     const backgroundImageOfShop = uploadedImage('backgroundImageOfShop');
-    const merchantLoginId = safe(b.merchantLoginId) || await nextFingpayMerchantLoginId();
+    const merchantLoginId = await nextFingpayMerchantLoginId();
     const merchantLoginPin = safe(b.merchantLoginPin);
     const required = ['shopAddress', 'city', 'district', 'state', 'pincode', 'bankName', 'accountNumber', 'ifsc', 'branch', 'accountName'];
     const missing = required.filter((key) => !safe(b[key]));
