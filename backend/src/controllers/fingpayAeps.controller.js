@@ -355,7 +355,7 @@ export const registerFingpayMerchant = async (req, res) => {
         vedioKycWithLatLongData: 'false',
       },
     };
-    const response = await fingpayPost('/fpaepsweb/api/onboarding/merchant/creation/v2', payload);
+    const response = await fingpayPost('/fpaepsweb/api/onboarding/merchant/creation/v2', payload, { rsaOaepMd5: true });
     if (!fingpaySucceeded(response)) {
       return res.status(400).json({ success: false, message: fingpayMessage(response, 'Fingpay merchant registration was declined.'), data: response?.data ?? null });
     }
