@@ -211,7 +211,7 @@ export const getFingpayAepsStatus = async (req, res) => {
 };
 
 const unwrapList = (response) => {
-  const candidates = [response?.data?.data, response?.data?.list, response?.data, response?.list];
+  const candidates = [response, response?.data?.data, response?.data?.list, response?.data, response?.list];
   return candidates.find(Array.isArray) || [];
 };
 
@@ -220,7 +220,7 @@ export const getFingpayCompanyTypes = async (_req, res) => {
     const response = await fingpayGet('/fpaepsweb/api/onboarding/get/companyType/master');
     const rows = unwrapList(response).map((row) => ({
       code: String(row.companyType ?? row.companyTypeId ?? row.id ?? row.code ?? ''),
-      label: String(row.companyTypeName ?? row.typeName ?? row.name ?? row.description ?? '').trim(),
+      label: String(row.companyTypeName ?? row.typeName ?? row.name ?? row.description ?? row.mccDescription ?? '').trim(),
     })).filter((row) => /^\d+$/.test(row.code) && row.label);
     if (!rows.length) return res.status(502).json({ success: false, message: fingpayMessage(response, 'Fingpay company types are unavailable.') });
     return res.status(200).json({ success: true, data: rows });
@@ -234,7 +234,7 @@ export const getFingpayAepsStates = async (_req, res) => {
     const response = await fingpayGet('/fpaepsweb/api/onboarding/getstates');
     const rows = unwrapList(response).map((row) => ({
       code: String(row.stateId ?? row.stateCode ?? row.id ?? row.code ?? ''),
-      label: String(row.stateName ?? row.name ?? row.description ?? '').trim(),
+      label: String(row.stateName ?? row.state ?? row.name ?? row.description ?? '').trim(),
     })).filter((row) => /^\d+$/.test(row.code) && row.label);
     if (!rows.length) return res.status(502).json({ success: false, message: fingpayMessage(response, 'Fingpay state list is unavailable.') });
     return res.status(200).json({ success: true, data: rows });
