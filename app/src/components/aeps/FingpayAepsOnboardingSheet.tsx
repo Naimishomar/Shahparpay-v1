@@ -29,8 +29,6 @@ const callOk = (response: any, fallback: string) => {
   return response;
 };
 
-const randomMerchantLoginId = () => `FP${Math.floor(100000 + Math.random() * 900000)}`;
-
 /** Direct Fingpay merchant onboarding, eKYC and daily biometric authentication. */
 export const FingpayAepsOnboardingSheet: React.FC<{
   visible: boolean;
@@ -45,7 +43,7 @@ export const FingpayAepsOnboardingSheet: React.FC<{
         : step === 'twofa' ? 'Fingpay daily login'
           : 'Fingpay AEPS is ready';
   const [form, setForm] = useState({
-    merchantLoginId: randomMerchantLoginId(), merchantLoginPin: '', shopAddress: status?.profile?.shopAddress || '',
+    merchantLoginId: '', merchantLoginPin: '', shopAddress: status?.profile?.shopAddress || '',
     city: status?.profile?.city || '', district: status?.profile?.district || '', state: status?.profile?.state || '', stateCode: '',
     pincode: '', bankName: '', bankIIN: status?.bankIIN || '', accountNumber: '', ifsc: '', branch: '', accountName: '', companyType: '',
   });
@@ -115,7 +113,7 @@ export const FingpayAepsOnboardingSheet: React.FC<{
       {step === 'register' ? (
         <View style={{ gap: 12 }}>
           <Text>Fingpay merchant credentials are separate from Shahparpay login. Set the merchant login ID and PIN you want to use.</Text>
-          {field('merchantLoginId', 'Merchant login ID (auto-generated)', { autoCapitalize: 'none' })}
+          {field('merchantLoginId', 'Merchant login ID (optional)', { autoCapitalize: 'none', placeholder: 'Auto-generated (SP001001, SP001002...)' })}
           <View style={{ gap: 4 }}>
             <Input label="Merchant PIN" required value={form.merchantLoginPin} onChangeText={(value) => setForm((old) => ({ ...old, merchantLoginPin: value.replace(/\D/g, '').slice(0, 4) }))} keyboardType="number-pad" secureTextEntry maxLength={4} />
             <Text style={{ fontSize: 12, opacity: 0.7 }}>Create a 4-digit PIN for this merchant</Text>

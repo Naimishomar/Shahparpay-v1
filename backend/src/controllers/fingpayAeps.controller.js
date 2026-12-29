@@ -257,6 +257,16 @@ export const getFingpayAepsBanks = async (_req, res) => {
   }
 };
 
+const nextFingpayMerchantLoginId = async () => {
+  const result = await Retailer.db.collection('counters').findOneAndUpdate(
+    { _id: 'fingpay_merchant_login_id' },
+    { $inc: { seq: 1 } },
+    { upsert: true, returnDocument: 'after' }
+  );
+  const seq = Number(result?.seq ?? result?.value?.seq ?? 1);
+  return `SP${String(1000 + seq).padStart(6, '0')}`;
+};
+
 /** Create the Fingpay merchant directly; identity always comes from our KYC record. */
 export const registerFingpayMerchant = async (req, res) => {
   try {
@@ -271,7 +281,7 @@ export const registerFingpayMerchant = async (req, res) => {
     const merchantPanImage = uploadedImage('merchantPanImage');
     const maskedAadharImage = uploadedImage('maskedAadharImage');
     const backgroundImageOfShop = uploadedImage('backgroundImageOfShop');
-    const merchantLoginId = safe(b.merchantLoginId) || `FP${crypto.randomInt(100000, 1000000)}`;
+    const merchantLoginId = safe(b.merchantLoginId) || await nextFingpayMerchantLoginId();
     const merchantLoginPin = safe(b.merchantLoginPin);
     const required = ['shopAddress', 'city', 'district', 'state', 'pincode', 'bankName', 'accountNumber', 'ifsc', 'branch', 'accountName'];
     const missing = required.filter((key) => !safe(b[key]));
