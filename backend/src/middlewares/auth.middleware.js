@@ -14,8 +14,8 @@ export const authMiddlewares = async (req, res, next) => {
     // query string. Accept it only there: anywhere else it ends up in logs and history.
     const isEventStream = req.method === 'GET' && req.headers.accept?.includes('text/event-stream');
     const token =
-      req.cookies?.token ||
       (authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null) ||
+      req.cookies?.token ||
       (isEventStream && typeof req.query?.token === 'string' ? req.query.token : null);
 
     if (!token) {
