@@ -374,7 +374,7 @@ export const registerFingpayMerchant = async (req, res) => {
         cancelledChequeImages: 'false',
         physicalVerification: 'false',
         certificateOfIncorporationImage: 'false',
-        vedioKycWithLatLongData: 'True',
+        videoKycWithLatLongData: 'True',
       },
     };
     const response = await fingpayPost('/fpaepsweb/api/onboarding/merchant/php/creation/v2', payload, {
