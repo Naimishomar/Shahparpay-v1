@@ -219,7 +219,7 @@ export const getFingpayCompanyTypes = async (_req, res) => {
   try {
     const response = await fingpayGet('/fpaepsweb/api/onboarding/get/companyType/master');
     const rows = unwrapList(response).map((row) => ({
-      code: String(row.companyType ?? row.companyTypeId ?? row.id ?? row.code ?? ''),
+      code: String(row.mccCode ?? row.companyType ?? row.companyTypeId ?? row.id ?? row.code ?? ''),
       label: String(row.companyTypeName ?? row.typeName ?? row.name ?? row.description ?? row.mccDescription ?? '').trim(),
     })).filter((row) => /^\d+$/.test(row.code) && row.label);
     if (!rows.length) return res.status(502).json({ success: false, message: fingpayMessage(response, 'Fingpay company types are unavailable.') });
@@ -299,13 +299,14 @@ export const registerFingpayMerchant = async (req, res) => {
     const payload = {
       username: config.superMerchantLoginId,
       password: md5(config.superMerchantPassword),
+      timestamp: fingpayTimestamp(),
       supermerchantId: Number(config.superMerchantId),
       ipAddress: safe(req.ip),
       latitude: coords.latitude,
       longitude: coords.longitude,
       merchant: {
         merchantLoginId,
-        merchantLoginPin: md5(merchantLoginPin),
+        merchantLoginPin,
         firstName: safe(retailer.name).split(/\s+/)[0],
         lastName: safe(retailer.name).split(/\s+/).slice(1).join(' ') || safe(retailer.name).split(/\s+/)[0],
         merchantPhoneNumber: digits(retailer.contactNumber),
@@ -352,10 +353,13 @@ export const registerFingpayMerchant = async (req, res) => {
         cancelledChequeImages: 'false',
         physicalVerification: 'false',
         certificateOfIncorporationImage: 'false',
-        vedioKycWithLatLongData: 'false',
+        videoKycWithLatLongData: 'false',
       },
     };
-    const response = await fingpayPost('/fpaepsweb/api/onboarding/merchant/creation/v2', payload, { rsaOaepMd5: true });
+    const response = await fingpayPost('/fpaepsweb/api/onboarding/merchant/php/creation/v2', payload, {
+      iv: '06f2f04cc530364f',
+      contentType: 'text/xml',
+    });
     if (!fingpaySucceeded(response)) {
       return res.status(400).json({ success: false, message: fingpayMessage(response, 'Fingpay merchant registration was declined.'), data: response?.data ?? null });
     }

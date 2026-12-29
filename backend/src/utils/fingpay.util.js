@@ -15,25 +15,31 @@ const getConfig = () => {
 };
 
 export const fingpayTimestamp = (date = new Date()) => {
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+  }).formatToParts(date);
+  const get = (t) => parts.find((p) => p.type === t)?.value || '00';
+  return `${get('day')}/${get('month')}/${get('year')} ${get('hour')}:${get('minute')}:${get('second')}`;
 };
 
 export const fingpayHash = (plain, secretKey, separator = '', timestamp = '') =>
   crypto.createHash('sha256').update(`${plain}${separator}${secretKey}${timestamp}`, 'utf8').digest('base64');
 
-const encryptWithSessionKey = (plain, sessionKey) => {
-  const cipher = crypto.createCipheriv('aes-128-ecb', sessionKey, null);
+const encryptWithSessionKey = (plain, sessionKey, iv = null) => {
+  const algo = iv ? 'aes-128-cbc' : 'aes-128-ecb';
+  const cipher = crypto.createCipheriv(algo, sessionKey, iv);
   return Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]).toString('base64');
 };
 
 export const fingpayRequestParts = (payload, config = getConfig(), {
-  rsaOaepMd5 = false, timestamp = '', hashSeparator = '', includeTimestampInHash = true,
+  rsaOaepMd5 = false, timestamp = '', hashSeparator = '', includeTimestampInHash = true, iv = null,
 } = {}) => {
   const plain = JSON.stringify(payload);
   const sessionKey = crypto.randomBytes(16);
   return {
-    body: encryptWithSessionKey(plain, sessionKey),
+    body: encryptWithSessionKey(plain, sessionKey, iv),
     eskey: crypto.publicEncrypt(
       {
         key: config.publicKey,
@@ -52,17 +58,17 @@ const baseFor = (path) =>
     : process.env.FINGPAY_API_BASE_URL || 'https://fingpayap.tapits.in';
 
 /** Direct Fingpay encrypted POST. Request bodies and biometrics are never logged. */
-export const fingpayPost = async (path, payload, { timeout = 60000, encrypt = true, headers: extraHeaders = {}, rsaOaepMd5 = false } = {}) => {
+export const fingpayPost = async (path, payload, { timeout = 60000, encrypt = true, headers: extraHeaders = {}, rsaOaepMd5 = false, iv = null, contentType = 'application/json' } = {}) => {
   const startedAt = Date.now();
   try {
     const config = getConfig();
     const timestamp = fingpayTimestamp();
-    const headers = { trnTimestamp: timestamp, 'Content-Type': 'application/json', Accept: 'application/json', ...extraHeaders };
+    const headers = { trnTimestamp: timestamp, 'Content-Type': contentType, Accept: 'application/json', ...extraHeaders };
     let body = payload;
     if (encrypt) {
       const isUpi = path.includes('/upicw/');
       Object.assign(headers, fingpayRequestParts(payload, config, {
-        rsaOaepMd5, timestamp,
+        rsaOaepMd5, timestamp, iv,
         hashSeparator: isUpi ? '@' : process.env.FINGPAY_HASH_SEPARATOR || '',
         includeTimestampInHash: !isUpi,
       }));
