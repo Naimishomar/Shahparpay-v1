@@ -319,14 +319,13 @@ export const registerFingpayMerchant = async (req, res) => {
     const payload = {
       username: config.superMerchantLoginId,
       password: md5(config.superMerchantPassword),
-      timestamp: fingpayTimestamp(),
       supermerchantId: Number(config.superMerchantId),
       ipAddress: safe(req.ip),
       latitude: coords.latitude,
       longitude: coords.longitude,
       merchant: {
         merchantLoginId,
-        merchantLoginPin,
+        merchantLoginPin: md5(merchantLoginPin),
         firstName: safe(retailer.name).split(/\s+/)[0],
         lastName: safe(retailer.name).split(/\s+/).slice(1).join(' ') || safe(retailer.name).split(/\s+/)[0],
         merchantPhoneNumber: digits(retailer.contactNumber),
@@ -345,7 +344,7 @@ export const registerFingpayMerchant = async (req, res) => {
         },
         merchantAddress: {
           merchantAddress1: safe(b.shopAddress),
-          merchantAddress2: safe(b.addressLine2),
+          merchantAddress2: safe(b.addressLine2) || safe(b.shopAddress),
           merchantState: Number(b.stateCode),
           merchantCityName: safe(b.city),
           merchantDistrictName: safe(b.district),
@@ -373,7 +372,7 @@ export const registerFingpayMerchant = async (req, res) => {
         cancelledChequeImages: 'false',
         physicalVerification: 'false',
         certificateOfIncorporationImage: 'false',
-        videoKycWithLatLongData: 'false',
+        vedioKycWithLatLongData: 'false',
       },
     };
     const response = await fingpayPost('/fpaepsweb/api/onboarding/merchant/php/creation/v2', payload, {
