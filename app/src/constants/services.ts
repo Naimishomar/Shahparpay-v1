@@ -70,7 +70,7 @@ export const usesAepsProvider = (user: { aepsProvider?: string } | null | undefi
 
 /** A PaySprint retailer's services; everything else is Icchhamati's. Matches PAYSPRINT_SERVICES on the backend. */
 export const PAYSPRINT_SERVICES: ServiceKey[] = ['aeps', 'matm', 'pan', 'itr', 'lead'];
-export const FINGPAY_SERVICES: ServiceKey[] = ['aeps', 'matm'];
+export const FINGPAY_SERVICES: ServiceKey[] = ['aeps', 'matm', 'recharge', 'bbps', 'pan', 'itr'];
 
 /** The retailer's two wallets go by their provider's names. */
 export const walletNames = (user: { role?: string; aepsProvider?: string } | null | undefined) =>

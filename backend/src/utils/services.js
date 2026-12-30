@@ -54,8 +54,8 @@ export const usesAepsProvider = (retailer, provider) => aepsProviderOf(retailer)
  * An Icchhamati retailer keeps every service.
  */
 export const PAYSPRINT_SERVICES = ['aeps', 'matm', 'pan', 'itr', 'lead'];
-/** Fingpay's supplied API bundle covers AEPS products and Micro ATM. */
-export const FINGPAY_SERVICES = ['aeps', 'matm'];
+/** Fingpay retailers get AEPS, UPI Cash Withdrawal, Fingpay Micro ATM, Recharge, BBPS, PAN and TaxSuite Filing. */
+export const FINGPAY_SERVICES = ['aeps', 'matm', 'recharge', 'bbps', 'pan', 'itr'];
 
 /** Whether the provider offers this service to the retailer. */
 export const providerOffers = (retailer, key) =>
