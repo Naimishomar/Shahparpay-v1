@@ -1253,7 +1253,7 @@ const AEPS = () => {
             )}
 
             {/* Merchant KYC Modal */}
-            {showKycModal && isFingpay && (
+            {showKycModal && isFingpay && fingpayStatus && (
                 <FingpayAepsOnboardingModal
                     open={showKycModal}
                     status={fingpayStatus}
@@ -1277,7 +1277,7 @@ const AEPS = () => {
             )}
 
             {/* Daily 2FA Auth Modal */}
-            {showDailyAuthModal && isFingpay && (
+            {showDailyAuthModal && isFingpay && fingpayStatus && (
                 <FingpayAepsOnboardingModal
                     open={showDailyAuthModal}
                     status={fingpayStatus}

@@ -55,7 +55,7 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
         });
       }
     }).catch(() => setError('Could not load Fingpay state list. Close and reopen this window to retry.'));
-  }, [open, status?.step, status?.deviceIMEI, status?.ekycOtpSent]);
+  }, [open, status?.step, status?.deviceIMEI, status?.ekycOtpSent, status?.merchantLoginId]);
 
   if (!open) return null;
   const coords = { latitude: location?.latitude, longitude: location?.longitude };
