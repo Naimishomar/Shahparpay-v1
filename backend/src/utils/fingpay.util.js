@@ -54,7 +54,7 @@ export const fingpayRequestParts = (payload, config = getConfig(), {
 
 const baseFor = (path) =>
   path.startsWith('/fpekyc/')
-    ? process.env.FINGPAY_EKYC_BASE_URL || process.env.FINGPAY_API_BASE_URL || 'https://fingpayap.tapits.in'
+    ? process.env.FINGPAY_EKYC_BASE_URL || 'https://fpekyc.tapits.in'
     : process.env.FINGPAY_API_BASE_URL || 'https://fingpayap.tapits.in';
 
 /** Direct Fingpay encrypted POST. Request bodies and biometrics are never logged. */

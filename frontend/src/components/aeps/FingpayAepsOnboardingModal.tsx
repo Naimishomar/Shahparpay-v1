@@ -97,7 +97,12 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
   };
   const scan = async () => {
     setError('');
-    try { setPid((await captureBiometric({ device })).pidData); }
+    try {
+      const options = currentStep === 'ekyc_biometric'
+        ? { device, wadh: 'E0jzJ/P8UopUHAieZn8CKqS4WPMi5ZSYXgfnlfkWjrc=' }
+        : { device };
+      setPid((await captureBiometric(options)).pidData);
+    }
     catch (e: any) { setError(e?.message || 'Fingerprint capture failed.'); }
   };
   const currentStep = step === 'ready' && !status?.isDailyAuthDoneToday ? 'twofa' : step;
