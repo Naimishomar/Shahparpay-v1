@@ -410,6 +410,7 @@ export const sendFingpayEkycOtp = async (req, res) => {
     }, {
       iv: '06f2f04cc530364f',
       contentType: 'text/xml',
+      plainHashOnly: true,
       headers: { deviceIMEI: safe(retailer.fingpayAeps.deviceIMEI || req.body?.deviceIMEI) },
     });
     if (!fingpaySucceeded(response)) return res.status(400).json({ success: false, message: fingpayMessage(response, 'Could not send Fingpay eKYC OTP.'), data: response?.data ?? null });
@@ -446,6 +447,7 @@ export const verifyFingpayEkycOtp = async (req, res) => {
     }, {
       iv: '06f2f04cc530364f',
       contentType: 'text/xml',
+      plainHashOnly: true,
       headers: { deviceIMEI: safe(retailer.fingpayAeps.deviceIMEI || req.body?.deviceIMEI) },
     });
     if (!fingpaySucceeded(response)) return res.status(400).json({ success: false, message: fingpayMessage(response, 'Fingpay eKYC OTP was not accepted.'), data: response?.data ?? null });
@@ -485,6 +487,7 @@ export const submitFingpayEkycBiometric = async (req, res) => {
     }, {
       iv: '06f2f04cc530364f',
       contentType: 'text/xml',
+      plainHashOnly: true,
       headers: { deviceIMEI: safe(retailer.fingpayAeps.deviceIMEI || req.body?.deviceIMEI) },
     });
     if (!fingpaySucceeded(response)) return res.status(400).json({ success: false, message: fingpayMessage(response, 'Fingpay biometric eKYC was not accepted.'), data: response?.data ?? null });

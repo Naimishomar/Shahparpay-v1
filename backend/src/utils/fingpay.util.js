@@ -34,7 +34,7 @@ const encryptWithSessionKey = (plain, sessionKey, iv = null) => {
 };
 
 export const fingpayRequestParts = (payload, config = getConfig(), {
-  rsaOaepMd5 = false, timestamp = '', hashSeparator = '', includeTimestampInHash = true, iv = null,
+  rsaOaepMd5 = false, timestamp = '', hashSeparator = '', includeTimestampInHash = true, iv = null, plainHashOnly = false,
 } = {}) => {
   const plain = JSON.stringify(payload);
   const sessionKey = crypto.randomBytes(16);
@@ -48,7 +48,9 @@ export const fingpayRequestParts = (payload, config = getConfig(), {
       },
       sessionKey
     ).toString('base64'),
-    hash: fingpayHash(plain, config.secretKey, hashSeparator, includeTimestampInHash ? timestamp : ''),
+    hash: plainHashOnly
+      ? fingpayHash(plain, '', '', '')
+      : fingpayHash(plain, config.secretKey, hashSeparator, includeTimestampInHash ? timestamp : ''),
   };
 };
 
@@ -58,7 +60,7 @@ const baseFor = (path) =>
     : process.env.FINGPAY_API_BASE_URL || 'https://fingpayap.tapits.in';
 
 /** Direct Fingpay encrypted POST. Request bodies and biometrics are never logged. */
-export const fingpayPost = async (path, payload, { timeout = 60000, encrypt = true, headers: extraHeaders = {}, rsaOaepMd5 = false, iv = null, contentType = 'application/json' } = {}) => {
+export const fingpayPost = async (path, payload, { timeout = 60000, encrypt = true, headers: extraHeaders = {}, rsaOaepMd5 = false, iv = null, contentType = 'application/json', plainHashOnly = false } = {}) => {
   const startedAt = Date.now();
   try {
     const config = getConfig();
@@ -68,7 +70,7 @@ export const fingpayPost = async (path, payload, { timeout = 60000, encrypt = tr
     if (encrypt) {
       const isUpi = path.includes('/upicw/');
       Object.assign(headers, fingpayRequestParts(payload, config, {
-        rsaOaepMd5, timestamp, iv,
+        rsaOaepMd5, timestamp, iv, plainHashOnly,
         hashSeparator: isUpi ? '@' : process.env.FINGPAY_HASH_SEPARATOR || '',
         includeTimestampInHash: !isUpi,
       }));
