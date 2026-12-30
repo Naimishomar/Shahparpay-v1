@@ -398,7 +398,7 @@ export const sendFingpayEkycOtp = async (req, res) => {
     if (!retailer) return res.status(404).json({ success: false, message: 'Retailer not found.' });
     const coords = locationOf(req.body);
     if (!retailer.fingpayAeps?.merchantLoginId || !coords) return res.status(409).json({ success: false, message: 'Complete merchant registration and allow location access first.' });
-    const response = await fingpayPost('/fpekyc/api/ekyc/merchant/sendotp', {
+    const response = await fingpayPost('/fpekyc/api/ekyc/merchant/php/sendotp', {
       superMerchantId: Number(fingpayConfig().superMerchantId),
       merchantLoginId: retailer.fingpayAeps.merchantLoginId,
       transactionType: 'EKY',
@@ -407,7 +407,11 @@ export const sendFingpayEkycOtp = async (req, res) => {
       panNumber: safe(retailer.panNumber).toUpperCase(),
       matmSerialNumber: safe(retailer.fingpayAeps.deviceIMEI || req.body?.deviceIMEI),
       ...coords,
-    }, { headers: { deviceIMEI: safe(retailer.fingpayAeps.deviceIMEI || req.body?.deviceIMEI) } });
+    }, {
+      iv: '06f2f04cc530364f',
+      contentType: 'text/xml',
+      headers: { deviceIMEI: safe(retailer.fingpayAeps.deviceIMEI || req.body?.deviceIMEI) },
+    });
     if (!fingpaySucceeded(response)) return res.status(400).json({ success: false, message: fingpayMessage(response, 'Could not send Fingpay eKYC OTP.'), data: response?.data ?? null });
     const d = responseObject(response);
     const primaryKeyId = Number(field(d, 'primaryKeyId', 'primarykeyId'));
@@ -433,12 +437,16 @@ export const verifyFingpayEkycOtp = async (req, res) => {
     const otp = digits(req.body?.otp);
     if (!retailer.fingpayAeps?.merchantLoginId || !/^\d{4,8}$/.test(otp)) return res.status(400).json({ success: false, message: 'Enter the Fingpay eKYC OTP.' });
     if (!retailer.fingpayAeps?.ekycPrimaryKeyId || !retailer.fingpayAeps?.ekycEncodedTxnId) return res.status(409).json({ success: false, message: 'Send a fresh Fingpay eKYC OTP before verifying it.' });
-    const response = await fingpayPost('/fpekyc/api/ekyc/merchant/validateotp', {
+    const response = await fingpayPost('/fpekyc/api/ekyc/merchant/php/validateotp', {
       superMerchantId: Number(fingpayConfig().superMerchantId),
       merchantLoginId: retailer.fingpayAeps.merchantLoginId,
       otp,
       primaryKeyId: retailer.fingpayAeps.ekycPrimaryKeyId,
       encodeFPTxnId: retailer.fingpayAeps.ekycEncodedTxnId,
+    }, {
+      iv: '06f2f04cc530364f',
+      contentType: 'text/xml',
+      headers: { deviceIMEI: safe(retailer.fingpayAeps.deviceIMEI || req.body?.deviceIMEI) },
     });
     if (!fingpaySucceeded(response)) return res.status(400).json({ success: false, message: fingpayMessage(response, 'Fingpay eKYC OTP was not accepted.'), data: response?.data ?? null });
     await setStep(retailer, 'ekyc_biometric');
@@ -461,7 +469,7 @@ export const submitFingpayEkycBiometric = async (req, res) => {
     }
     if (!/^\d{5,8}$/.test(bankIIN)) return res.status(400).json({ success: false, message: 'Select the retailer Aadhaar-linked bank before completing biometric eKYC.' });
     if (!retailer.fingpayAeps?.ekycPrimaryKeyId || !retailer.fingpayAeps?.ekycEncodedTxnId) return res.status(409).json({ success: false, message: 'Verify the Fingpay eKYC OTP before biometric authentication.' });
-    const response = await fingpayPost('/fpekyc/api/ekyc/merchant/biometric', {
+    const response = await fingpayPost('/fpekyc/api/ekyc/merchant/php/biometric', {
       superMerchantId: Number(fingpayConfig().superMerchantId),
       merchantLoginId: retailer.fingpayAeps.merchantLoginId,
       primaryKeyId: retailer.fingpayAeps.ekycPrimaryKeyId,
@@ -474,7 +482,11 @@ export const submitFingpayEkycBiometric = async (req, res) => {
       },
       captureResponse: { ...captureResponse, adhaarNumber: digits(retailer.aadhaarNumber), indicatorforUID: '0' },
       ...coords,
-    }, { headers: { deviceIMEI: safe(retailer.fingpayAeps.deviceIMEI || req.body?.deviceIMEI) } });
+    }, {
+      iv: '06f2f04cc530364f',
+      contentType: 'text/xml',
+      headers: { deviceIMEI: safe(retailer.fingpayAeps.deviceIMEI || req.body?.deviceIMEI) },
+    });
     if (!fingpaySucceeded(response)) return res.status(400).json({ success: false, message: fingpayMessage(response, 'Fingpay biometric eKYC was not accepted.'), data: response?.data ?? null });
     await setStep(retailer, 'twofa');
     return res.status(200).json({ success: true, message: fingpayMessage(response, 'Merchant eKYC completed. Complete today’s AEPS login next.'), data: { step: 'twofa' } });
