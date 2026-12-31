@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Fingerprint, Clock, CheckCircle2, XCircle, RefreshCcw, ShieldCheck, KeyRound, Wallet, FileText, IndianRupee, CreditCard, Loader2, Store, Phone, Printer, User, IdCard, Landmark } from "lucide-react";
+import { Fingerprint, Clock, CheckCircle2, XCircle, RefreshCcw, ShieldCheck, KeyRound, Wallet, FileText, IndianRupee, CreditCard, Loader2, Store, Phone, Printer, User, IdCard, Landmark, QrCode } from "lucide-react";
 import logo from "../assets/logo.png";
 import MerchantKycModal from "../components/MerchantKycModal";
 import DailyAuthModal from "../components/DailyAuthModal";
 import FingpayAepsOnboardingModal from "../components/aeps/FingpayAepsOnboardingModal";
+import UpiCashWithdrawal from "./UpiCashWithdrawal";
 import { useAuth } from "../context/AuthContext";
 import axios from "axios";
 import { toast } from "sonner";
@@ -39,6 +40,7 @@ const AEPS_TABS = [
     // { key: 'aadhaar_pay', label: 'Aadhaar Pay', icon: CreditCard },
 ] as const;
 const FINGPAY_AADHAAR_PAY_TAB = { key: 'aadhaar_pay', label: 'Aadhaar Pay', icon: CreditCard, hint: "Accept a payment from the customer's Aadhaar-linked bank account." } as const;
+const FINGPAY_UPI_CASH_WITHDRAWAL_TAB = { key: 'upi_cash_withdrawal', label: 'UPI Cash Withdrawal', icon: QrCode } as const;
 
 const numberToWords = (num: string | number) => {
     const a = ['', 'One ', 'Two ', 'Three ', 'Four ', 'Five ', 'Six ', 'Seven ', 'Eight ', 'Nine ', 'Ten ', 'Eleven ', 'Twelve ', 'Thirteen ', 'Fourteen ', 'Fifteen ', 'Sixteen ', 'Seventeen ', 'Eighteen ', 'Nineteen '];
@@ -688,7 +690,7 @@ const AEPS = () => {
                     </div>
 
                     <div className="flex gap-1 overflow-x-auto no-scrollbar rounded-2xl border bg-background/60 backdrop-blur p-1.5 w-full md:w-max">
-                        {[...AEPS_TABS, ...(isFingpay && fingpayStatus?.aadhaarPayEnabled ? [FINGPAY_AADHAAR_PAY_TAB] : [])].map(({ key, label, icon: Icon }) => (
+                        {[...AEPS_TABS, ...(isFingpay ? [FINGPAY_UPI_CASH_WITHDRAWAL_TAB] : []), ...(isFingpay && fingpayStatus?.aadhaarPayEnabled ? [FINGPAY_AADHAAR_PAY_TAB] : [])].map(({ key, label, icon: Icon }) => (
                             <button
                                 key={key}
                                 onClick={() => { invalidateOtp(); setActiveTab(key); }}
@@ -702,6 +704,7 @@ const AEPS = () => {
                 </div>
             </section>
 
+            {isFingpay && activeTab === 'upi_cash_withdrawal' ? <UpiCashWithdrawal /> : <>
             <div className="grid gap-6 xl:grid-cols-[1fr_400px]">
                 {/* Customer details */}
                 <section className="flex flex-col rounded-2xl border bg-card p-6 shadow-sm">
@@ -1087,6 +1090,7 @@ const AEPS = () => {
                     </div>
                 )}
             </section>
+            </>}
             </>
             )}
 
