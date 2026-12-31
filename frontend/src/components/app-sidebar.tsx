@@ -119,7 +119,13 @@ type NavUser = { role?: string; disabledServices?: string[]; aepsProvider?: stri
 const groupsFor = (user: NavUser): NavGroup[] => {
   const groups = user?.role === 'admin' ? adminGroups : user?.role === 'distributor' ? distributorGroups : retailerGroups;
   return groups
-    .map((g) => ({ ...g, items: g.items.filter((i) => isServiceEnabled(user, i.service) && (!i.icchhamati || usesAepsProvider(user, 'icchhamati')) && (!i.fingpay || usesAepsProvider(user, 'fingpay')) && (!i.paysprint || usesAepsProvider(user, 'paysprint'))) }))
+    .map((g) => ({ ...g, items: g.items.filter((i) => {
+      const providerRestricted = Boolean(i.icchhamati || i.fingpay || i.paysprint);
+      const providerMatches = (i.icchhamati && usesAepsProvider(user, 'icchhamati')) ||
+        (i.fingpay && usesAepsProvider(user, 'fingpay')) ||
+        (i.paysprint && usesAepsProvider(user, 'paysprint'));
+      return isServiceEnabled(user, i.service) && (!providerRestricted || providerMatches);
+    }) }))
     .filter((g) => g.items.length > 0);
 };
 
