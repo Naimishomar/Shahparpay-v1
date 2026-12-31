@@ -78,7 +78,7 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
         setOtpSent(false);
         setOtp('');
         setPid('');
-        await onChanged().catch(() => {});
+        try { await onChanged(); } catch { /* ignore refresh error */ }
       }
     }
     finally { setBusy(false); }
