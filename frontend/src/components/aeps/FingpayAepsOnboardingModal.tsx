@@ -71,7 +71,16 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
     if (busy) return;
     setBusy(true); setError('');
     try { await action(); await onChanged(); }
-    catch (e: any) { setError(e?.response?.data?.message || e?.message || 'Fingpay request failed.'); }
+    catch (e: any) {
+      setError(e?.response?.data?.message || e?.message || 'Fingpay request failed.');
+      if (e?.response?.data?.data?.step === 'ekyc') {
+        setStep('ekyc');
+        setOtpSent(false);
+        setOtp('');
+        setPid('');
+        await onChanged().catch(() => {});
+      }
+    }
     finally { setBusy(false); }
   };
   const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((value) => ({ ...value, [key]: event.target.value }));
@@ -125,14 +134,14 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
       </div> : currentStep === 'ekyc' ? <div className="grid gap-3">
         <label className="grid gap-1 text-sm"><span>Scanner serial number</span><input className="rounded-lg border bg-background px-3 py-2" value={serial} onChange={(e) => setSerial(e.target.value)} /></label>
         {otpSent && <label className="grid gap-1 text-sm"><span>eKYC OTP</span><input className="rounded-lg border bg-background px-3 py-2" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 8))} inputMode="numeric" /></label>}
-        {!otpSent ? <button disabled={busy || !serial} onClick={() => run(async () => { await rememberDevice(); const result = await call('ekyc/send-otp', { ...coords, deviceIMEI: serial }); setOtpSent(Boolean(result.success)); })} className="btn-primary rounded-xl px-4 py-3 font-semibold">Send eKYC OTP</button> : <button disabled={busy || otp.length < 4} onClick={() => run(() => call('ekyc/verify-otp', { otp }))} className="btn-primary rounded-xl px-4 py-3 font-semibold">Verify OTP</button>}
+        {!otpSent ? <button disabled={busy || !serial} onClick={() => run(async () => { await rememberDevice(); const result = await call('ekyc/send-otp', { ...coords, deviceIMEI: serial }); setOtpSent(Boolean(result.success)); })} className="btn-primary rounded-xl px-4 py-3 font-semibold">Send eKYC OTP</button> : <div className="grid gap-2 sm:grid-cols-2"><button disabled={busy || otp.length < 4} onClick={() => run(() => call('ekyc/verify-otp', { otp }))} className="btn-primary rounded-xl px-4 py-3 font-semibold">Verify OTP</button><button disabled={busy || !serial} onClick={() => run(async () => { await rememberDevice(); const result = await call('ekyc/send-otp', { ...coords, deviceIMEI: serial }); setOtp(''); setOtpSent(Boolean(result.success)); toast.success('Fresh eKYC OTP sent.'); })} className="rounded-xl border px-4 py-3 font-semibold">Resend eKYC OTP</button></div>}
       </div> : currentStep === 'ekyc_biometric' || currentStep === 'twofa' ? <div className="grid gap-3">
         {currentStep === 'ekyc_biometric' && !form.bankIIN && <label className="grid gap-1 text-sm"><span>Retailer Aadhaar linked bank</span><select className="rounded-lg border bg-background px-3 py-2" value={form.bankIIN} onChange={(event) => { const bank = banks.find((row) => row.iinno === event.target.value); setForm((value) => ({ ...value, bankIIN: event.target.value, bankName: bank?.bankName || '' })); }}><option value="">Select bank from Fingpay IIN list</option>{banks.map((row) => <option key={row.iinno} value={row.iinno}>{row.bankName}</option>)}</select></label>}
         <label className="grid gap-1 text-sm"><span>Scanner type</span><select className="rounded-lg border bg-background px-3 py-2" value={device} onChange={(e) => setDevice(e.target.value as DeviceBrand)}><option value="mantra">Mantra</option><option value="morpho">Morpho</option><option value="startek">Startek</option></select></label>
         <label className="grid gap-1 text-sm"><span>Scanner serial number</span><input className="rounded-lg border bg-background px-3 py-2" value={serial} onChange={(e) => setSerial(e.target.value)} /></label>
         <button disabled={busy || !serial} onClick={scan} className="rounded-xl border px-4 py-3 font-semibold">{pid ? 'Fingerprint captured · scan again' : 'Scan retailer fingerprint'}</button>
         {pid && <button disabled={busy || (currentStep === 'ekyc_biometric' && !form.bankIIN)} onClick={() => run(async () => { await rememberDevice(); await call(currentStep === 'twofa' ? '2fa' : 'ekyc/biometric', { captureResponse: pid, deviceIMEI: serial, bankIIN: form.bankIIN, ...coords }); setPid(''); })} className="btn-primary rounded-xl px-4 py-3 font-semibold">{currentStep === 'twofa' ? 'Authenticate for today' : 'Complete eKYC'}</button>}
-        {currentStep === 'ekyc_biometric' && <div className="grid gap-2 sm:grid-cols-2"><button disabled={busy} onClick={() => run(async () => { const result = await call('ekyc/status-check', { kycType: 'EKYC' }); setKycMessage(`eKYC: ${result.data?.message || 'status returned'}`); return result; })} className="rounded-xl border px-3 py-2 text-sm">Check Fingpay eKYC status</button><button disabled={busy} onClick={() => run(async () => { const result = await call('ekyc/status-check', { kycType: 'BeKYC' }); setKycMessage(`Bank KYC: ${result.data?.message || 'status returned'}`); return result; })} className="rounded-xl border px-3 py-2 text-sm">Check bank KYC status</button></div>}
+        {currentStep === 'ekyc_biometric' && <div className="grid gap-2 sm:grid-cols-2"><button disabled={busy} onClick={() => run(async () => { const result = await call('ekyc/status-check', { kycType: 'EKYC' }); setKycMessage(`eKYC: ${result.data?.message || 'status returned'}`); return result; })} className="rounded-xl border px-3 py-2 text-sm">Check Fingpay eKYC status</button><button disabled={busy} onClick={() => run(async () => { const result = await call('ekyc/status-check', { kycType: 'BeKYC' }); setKycMessage(`Bank KYC: ${result.data?.message || 'status returned'}`); return result; })} className="rounded-xl border px-3 py-2 text-sm">Check bank KYC status</button><button disabled={busy || !serial} onClick={() => run(async () => { await rememberDevice(); const result = await call('ekyc/send-otp', { ...coords, deviceIMEI: serial }); setPid(''); setOtp(''); setStep('ekyc'); setOtpSent(Boolean(result.success)); toast.success('Fresh eKYC OTP sent.'); })} className="rounded-xl border px-3 py-2 text-sm sm:col-span-2">Send fresh eKYC OTP</button></div>}
         {!!kycMessage && <p className="rounded-lg bg-muted p-3 text-sm">{kycMessage}</p>}
       </div> : <div className="grid gap-4"><p>Merchant eKYC and today’s Fingpay login are complete.</p><button onClick={onClose} className="btn-primary rounded-xl px-4 py-3 font-semibold">Continue</button></div>}
       {!!error && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}

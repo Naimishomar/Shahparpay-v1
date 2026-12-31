@@ -490,7 +490,18 @@ export const submitFingpayEkycBiometric = async (req, res) => {
       plainHashOnly: true,
       headers: { deviceIMEI: safe(retailer.fingpayAeps.deviceIMEI || req.body?.deviceIMEI) },
     });
-    if (!fingpaySucceeded(response)) return res.status(400).json({ success: false, message: fingpayMessage(response, 'Fingpay biometric eKYC was not accepted.'), data: response?.data ?? null });
+    if (!fingpaySucceeded(response)) {
+      const message = fingpayMessage(response, 'Fingpay biometric eKYC was not accepted.');
+      if (/send\s*(?:&|and)\s*validate\s*otp|otp\s*before\s*(?:giving\s*)?biometric/i.test(message)) {
+        await setStep(retailer, 'ekyc', { ekycOtpSentAt: null, ekycPrimaryKeyId: null, ekycEncodedTxnId: null });
+        return res.status(400).json({
+          success: false,
+          message,
+          data: { ...(response?.data && typeof response.data === 'object' ? response.data : {}), step: 'ekyc' },
+        });
+      }
+      return res.status(400).json({ success: false, message, data: response?.data ?? null });
+    }
     await setStep(retailer, 'twofa');
     return res.status(200).json({ success: true, message: fingpayMessage(response, 'Merchant eKYC completed. Complete today’s AEPS login next.'), data: { step: 'twofa' } });
   } catch (error) {
