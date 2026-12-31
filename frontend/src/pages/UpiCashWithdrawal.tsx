@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { QrCode, RefreshCw, XCircle, ScanLine, Banknote, ShieldAlert, Timer } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { QrCode, RefreshCw, XCircle, ScanLine, Banknote, ShieldAlert, Timer, Loader2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import axios from 'axios';
 import { cn } from '@/lib/utils';
@@ -48,7 +49,19 @@ const UpiCashWithdrawal = () => {
     const [qr, setQr] = useState<Qr | null>(null);
     const [result, setResult] = useState<Txn | null>(null);
     const [now, setNow] = useState(Date.now());
+    const [activationState, setActivationState] = useState<'loading' | 'ready' | 'required' | 'unavailable'>(fingpay ? 'loading' : 'ready');
+    const [statusRetry, setStatusRetry] = useState(0);
     const polling = useRef(false);
+
+    useEffect(() => {
+        if (!fingpay) { setActivationState('ready'); return; }
+        let active = true;
+        setActivationState('loading');
+        axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/aeps/fingpay/status`, { headers: { Authorization: `Bearer ${token}` } })
+            .then((res) => { if (active) setActivationState(res.data?.data?.upicwReady ? 'ready' : 'required'); })
+            .catch(() => { if (active) setActivationState('unavailable'); });
+        return () => { active = false; };
+    }, [fingpay, token, statusRetry]);
 
     const checkStatus = async (transactionId: string, quiet = false) => {
         try {
@@ -105,6 +118,28 @@ const UpiCashWithdrawal = () => {
     const amountError = amount && (Number(amount) < min || Number(amount) > MAX || Number(amount) % 100 !== 0) ? `Amount must be between ₹${min} and ₹${MAX.toLocaleString('en-IN')} in multiples of ₹100.` : '';
     const mobileError = mobile && !/^[6-9]\d{9}$/.test(mobile) ? 'Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9.' : '';
     const valid = !!amount && !!mobile && !amountError && !mobileError;
+
+    if (fingpay && activationState !== 'ready') return (
+        <div className="flex min-h-[55vh] items-center justify-center p-4">
+            <section className="w-full max-w-xl rounded-3xl border bg-card p-7 text-center shadow-sm">
+                <div className={`mx-auto mb-4 grid size-14 place-items-center rounded-2xl ${SILVER_TILE}`}>
+                    {activationState === 'loading' ? <Loader2 className="h-7 w-7 animate-spin" /> : <ShieldAlert className="h-7 w-7" />}
+                </div>
+                <h1 className="text-xl font-bold">{activationState === 'loading' ? 'Checking Fingpay activation' : activationState === 'unavailable' ? 'Could not check Fingpay activation' : 'Complete Fingpay activation first'}</h1>
+                <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+                    {activationState === 'loading'
+                        ? 'Checking your merchant setup before opening UPI Cash Withdrawal.'
+                        : activationState === 'unavailable'
+                            ? 'Your merchant status could not be loaded. Retry the check or open AEPS onboarding.'
+                            : 'UPI Cash Withdrawal is available after Fingpay merchant registration and activation are complete.'}
+                </p>
+                {activationState !== 'loading' && <div className="mt-5 flex flex-col justify-center gap-2 sm:flex-row">
+                    {activationState === 'unavailable' && <button onClick={() => setStatusRetry((value) => value + 1)} className="rounded-xl border px-4 py-3 font-semibold">Retry status check</button>}
+                    <Link to="/aeps" className="btn-primary rounded-xl px-4 py-3 text-center font-semibold">Open Fingpay AEPS onboarding</Link>
+                </div>}
+            </section>
+        </div>
+    );
 
     return (
         <div className="flex flex-col gap-6 w-full animate-in fade-in slide-in-from-bottom-2 duration-200">

@@ -240,7 +240,7 @@ const reconcileFingpayFinancial = async (transaction, data, message) => {
 export const getFingpayAepsStatus = async (req, res) => {
   try {
     const retailer = await Retailer.findById(req.user.id)
-      .select('name email contactNumber panNumber aadhaarNumber businessName businessAddress address fingpayAeps.step fingpayAeps.stepAt fingpayAeps.deviceIMEI fingpayAeps.deviceName fingpayAeps.aadhaarBankIIN fingpayAeps.twoFactorAt fingpayAeps.ekycProviderStatus fingpayAeps.bankKycProviderStatus +fingpayAeps.ekycOtpSentAt +fingpayAeps.ekycOtpVerifiedAt +fingpayAeps.ekycPrimaryKeyId +fingpayAeps.ekycEncodedTxnId +fingpayAeps.merchantLoginId');
+      .select('name email contactNumber panNumber aadhaarNumber businessName businessAddress address fingpayAeps.step fingpayAeps.stepAt fingpayAeps.deviceIMEI fingpayAeps.deviceName fingpayAeps.aadhaarBankIIN fingpayAeps.twoFactorAt fingpayAeps.ekycProviderStatus fingpayAeps.bankKycProviderStatus +fingpayAeps.ekycOtpSentAt +fingpayAeps.ekycOtpVerifiedAt +fingpayAeps.ekycPrimaryKeyId +fingpayAeps.ekycEncodedTxnId +fingpayAeps.merchantLoginId +fingpayAeps.merchantLoginPin');
     if (!retailer) return res.status(404).json({ success: false, message: 'Retailer not found.' });
 
     const rawStep = retailer.fingpayAeps?.step || (retailer.fingpayAeps?.merchantLoginId ? 'ekyc' : 'register');
@@ -263,6 +263,7 @@ export const getFingpayAepsStatus = async (req, res) => {
         step,
         outletId: null,
         merchantLoginId,
+        upicwReady: Boolean(retailer.fingpayAeps?.merchantLoginId && retailer.fingpayAeps?.merchantLoginPin),
         profile: profileFor(retailer),
         isMerchantKycComplete: fingpayKycDone(retailer),
         isDailyAuthDoneToday: ready,
