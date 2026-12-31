@@ -386,9 +386,9 @@ export const registerFingpayMerchant = async (req, res) => {
     }
     if (!coords) missing.push('location');
     if (missing.length) return res.status(400).json({ success: false, message: `Complete the required Fingpay registration fields: ${[...new Set(missing)].join(', ')}.` });
-    if (!/^\d{6}$/.test(digits(b.pincode)) || !/^\d{9,18}$/.test(digits(b.accountNumber)) || !/^[A-Z]{4}0[A-Z0-9]{6}$/i.test(safe(b.ifsc))) {
-      return res.status(400).json({ success: false, message: 'Check the pincode, bank account number and IFSC code.' });
-    }
+    if (!/^\d{6}$/.test(digits(b.pincode))) return res.status(400).json({ success: false, message: 'Shop pincode must be exactly 6 digits.' });
+    if (!/^\d{9,18}$/.test(digits(b.accountNumber))) return res.status(400).json({ success: false, message: 'Bank account number must be 9 to 18 digits.' });
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/i.test(safe(b.ifsc))) return res.status(400).json({ success: false, message: 'IFSC must be 11 characters: 4 letters, a zero, then 6 letters or digits. Check the IFSC on the bank passbook or cheque.' });
     if (digits(retailer.contactNumber).length !== 10 || safe(b.shopAddress).length < 11) {
       return res.status(400).json({ success: false, message: 'Fingpay requires a 10-digit merchant mobile and a shop address of at least 11 characters.' });
     }

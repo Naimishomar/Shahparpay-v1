@@ -139,7 +139,7 @@ export const FingpayAepsOnboardingSheet: React.FC<{
             {banksOpen && <ScrollView style={{ maxHeight: 180 }} nestedScrollEnabled>{banks.map((row) => <Pressable key={row.iinno} onPress={() => { setForm((old) => ({ ...old, bankIIN: row.iinno, bankName: row.bankName })); setBanksOpen(false); }} style={{ paddingVertical: 10 }}><Text>{row.bankName}</Text></Pressable>)}</ScrollView>}
           </View>
           {field('accountNumber', 'Settlement account number', { keyboardType: 'number-pad', maxLength: 18 })}
-          {field('ifsc', 'IFSC', { autoCapitalize: 'characters', maxLength: 11 })}
+          {field('ifsc', 'IFSC (11 characters)', { autoCapitalize: 'characters', maxLength: 11 })}
           {field('branch', 'Bank branch')}
           {field('accountName', 'Account holder name')}
           <Text>Fingpay needs clear PAN, masked Aadhaar and shop-front images for merchant onboarding.</Text>
