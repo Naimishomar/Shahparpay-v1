@@ -34,7 +34,7 @@ const fail = (res, operation, error) => {
 };
 
 const ownMerchant = async (req) => Retailer.findById(req.user.id)
-  .select('+fingpayAeps.merchantLoginId +fingpayAeps.merchantLoginPin +fingpayAeps.ekycTransactionId +fingpayAeps.ekycPrimaryKeyId +fingpayAeps.ekycEncodedTxnId +fingpayAeps.ekycOtpSentAt');
+  .select('+fingpayAeps.merchantLoginId +fingpayAeps.merchantLoginPin +fingpayAeps.ekycTransactionId +fingpayAeps.ekycPrimaryKeyId +fingpayAeps.ekycEncodedTxnId +fingpayAeps.ekycOtpSentAt +fingpayAeps.ekycOtpVerifiedAt');
 
 const setStep = async (retailer, step, fields = {}) => {
   retailer.fingpayAeps = retailer.fingpayAeps || {};
@@ -181,10 +181,21 @@ const reconcileFingpayFinancial = async (transaction, data, message) => {
 export const getFingpayAepsStatus = async (req, res) => {
   try {
     const retailer = await Retailer.findById(req.user.id)
-      .select('name email contactNumber panNumber aadhaarNumber businessName businessAddress address fingpayAeps.step fingpayAeps.stepAt fingpayAeps.deviceIMEI fingpayAeps.deviceName fingpayAeps.aadhaarBankIIN fingpayAeps.twoFactorAt fingpayAeps.ekycProviderStatus fingpayAeps.bankKycProviderStatus +fingpayAeps.ekycOtpSentAt +fingpayAeps.merchantLoginId');
+      .select('name email contactNumber panNumber aadhaarNumber businessName businessAddress address fingpayAeps.step fingpayAeps.stepAt fingpayAeps.deviceIMEI fingpayAeps.deviceName fingpayAeps.aadhaarBankIIN fingpayAeps.twoFactorAt fingpayAeps.ekycProviderStatus fingpayAeps.bankKycProviderStatus +fingpayAeps.ekycOtpSentAt +fingpayAeps.ekycOtpVerifiedAt +fingpayAeps.ekycPrimaryKeyId +fingpayAeps.ekycEncodedTxnId +fingpayAeps.merchantLoginId');
     if (!retailer) return res.status(404).json({ success: false, message: 'Retailer not found.' });
 
-    const step = retailer.fingpayAeps?.step || (retailer.fingpayAeps?.merchantLoginId ? 'ekyc' : 'register');
+    const rawStep = retailer.fingpayAeps?.step || (retailer.fingpayAeps?.merchantLoginId ? 'ekyc' : 'register');
+    const otpVerifiedAt = retailer.fingpayAeps?.ekycOtpVerifiedAt ? new Date(retailer.fingpayAeps.ekycOtpVerifiedAt).getTime() : 0;
+    const hasFreshVerifiedOtp = Boolean(
+      otpVerifiedAt &&
+      Date.now() - otpVerifiedAt < 15 * 60 * 1000 &&
+      retailer.fingpayAeps?.ekycPrimaryKeyId &&
+      retailer.fingpayAeps?.ekycEncodedTxnId
+    );
+    const step = rawStep === 'ekyc_biometric' && !hasFreshVerifiedOtp ? 'ekyc' : rawStep;
+    const ekycOtpSent = step === 'ekyc' && rawStep === 'ekyc_biometric'
+      ? false
+      : Boolean(retailer.fingpayAeps?.ekycOtpSentAt);
     const ready = fingpayKycDone(retailer) && fingpayDailyAuthToday(retailer);
     const merchantLoginId = retailer.fingpayAeps?.merchantLoginId || await previewFingpayMerchantLoginId();
     return res.status(200).json({
@@ -199,7 +210,7 @@ export const getFingpayAepsStatus = async (req, res) => {
         deviceIMEI: retailer.fingpayAeps?.deviceIMEI || '',
         deviceName: retailer.fingpayAeps?.deviceName || '',
         bankIIN: retailer.fingpayAeps?.aadhaarBankIIN || '',
-        ekycOtpSent: Boolean(retailer.fingpayAeps?.ekycOtpSentAt),
+        ekycOtpSent,
         ekycProviderStatus: retailer.fingpayAeps?.ekycProviderStatus || '',
         bankKycProviderStatus: retailer.fingpayAeps?.bankKycProviderStatus || '',
         aadhaarPayEnabled: fingpayAadhaarPayEnabled(),
@@ -421,7 +432,7 @@ export const sendFingpayEkycOtp = async (req, res) => {
       return res.status(502).json({ success: false, message: 'Fingpay OTP response did not include its eKYC transaction reference. Check eKYC status before retrying.' });
     }
     await setStep(retailer, 'ekyc', {
-      ekycOtpSentAt: new Date(), ekycPrimaryKeyId: primaryKeyId, ekycEncodedTxnId: encodeFPTxnId,
+      ekycOtpSentAt: new Date(), ekycOtpVerifiedAt: null, ekycPrimaryKeyId: primaryKeyId, ekycEncodedTxnId: encodeFPTxnId,
       ekycTransactionId: safe(field(d, 'fingpayTransactionId', 'transactionId', 'txnId')) || null,
     });
     return res.status(200).json({ success: true, message: fingpayMessage(response, 'eKYC OTP sent.'), data: { step: 'ekyc', primaryKeyId, encodeFPTxnId } });
@@ -451,7 +462,7 @@ export const verifyFingpayEkycOtp = async (req, res) => {
       headers: { deviceIMEI: safe(retailer.fingpayAeps.deviceIMEI || req.body?.deviceIMEI) },
     });
     if (!fingpaySucceeded(response)) return res.status(400).json({ success: false, message: fingpayMessage(response, 'Fingpay eKYC OTP was not accepted.'), data: response?.data ?? null });
-    await setStep(retailer, 'ekyc_biometric');
+    await setStep(retailer, 'ekyc_biometric', { ekycOtpVerifiedAt: new Date() });
     return res.status(200).json({ success: true, message: fingpayMessage(response, 'eKYC OTP verified.'), data: { step: 'ekyc_biometric' } });
   } catch (error) {
     return fail(res, 'eKYC OTP verification', error);
@@ -493,7 +504,7 @@ export const submitFingpayEkycBiometric = async (req, res) => {
     if (!fingpaySucceeded(response)) {
       const message = fingpayMessage(response, 'Fingpay biometric eKYC was not accepted.');
       if (/send\s*(?:&|and)\s*validate\s*otp|otp\s*before\s*(?:giving\s*)?biometric/i.test(message)) {
-        await setStep(retailer, 'ekyc', { ekycOtpSentAt: null, ekycPrimaryKeyId: null, ekycEncodedTxnId: null });
+        await setStep(retailer, 'ekyc', { ekycOtpSentAt: null, ekycOtpVerifiedAt: null, ekycPrimaryKeyId: null, ekycEncodedTxnId: null });
         return res.status(400).json({
           success: false,
           message,

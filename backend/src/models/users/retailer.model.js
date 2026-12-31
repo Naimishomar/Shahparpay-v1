@@ -196,6 +196,7 @@ const retailerSchema = new mongoose.Schema(
       ekycPrimaryKeyId: { type: Number, default: null, select: false },
       ekycEncodedTxnId: { type: String, default: null, select: false },
       ekycOtpSentAt: { type: Date, default: null, select: false },
+      ekycOtpVerifiedAt: { type: Date, default: null, select: false },
       ekycProviderStatus: { type: String, default: null },
       bankKycProviderStatus: { type: String, default: null },
       twoFactorAt: { type: Date, default: null },
