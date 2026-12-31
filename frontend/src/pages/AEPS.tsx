@@ -1286,7 +1286,7 @@ const AEPS = () => {
             )}
 
             {/* Merchant KYC Modal */}
-            {showKycModal && isFingpay && fingpayStatus && (
+            {isFingpay && fingpayStatus && (
                 <FingpayAepsOnboardingModal
                     open={showKycModal}
                     status={fingpayStatus}
