@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
-import { Loader2, X } from 'lucide-react';
+import { CheckCircle2, Landmark, Loader2, UploadCloud, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
 import { captureBiometric, type DeviceBrand } from '../../utils/rdService';
@@ -83,8 +83,14 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
     }
     finally { setBusy(false); }
   };
-  const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((value) => ({ ...value, [key]: key === 'ifsc' ? event.target.value.toUpperCase().slice(0, 11) : event.target.value }));
-  const field = (key: keyof typeof form, label: string, type = 'text', maxLength?: number) => <label className="grid min-w-0 gap-1 text-sm"><span className="min-w-0">{label}</span><input className="w-full min-w-0 max-w-full rounded-lg border bg-background px-3 py-2" value={form[key]} onChange={set(key)} type={type} maxLength={maxLength} /></label>;
+  const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((value) => ({
+    ...value,
+    [key]: key === 'ifsc' ? event.target.value.toUpperCase().slice(0, 11)
+      : key === 'pincode' ? event.target.value.replace(/\D/g, '').slice(0, 6)
+        : key === 'accountNumber' ? event.target.value.replace(/\D/g, '').slice(0, 18)
+          : event.target.value,
+  }));
+  const field = (key: keyof typeof form, label: string, type = 'text', maxLength?: number, className = '') => <label className={`grid min-w-0 content-start gap-2 text-sm font-medium ${className}`}><span className="min-h-5 leading-5">{label}</span><input className="h-11 w-full min-w-0 rounded-xl border border-input bg-background/70 px-3.5 text-sm font-normal transition placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10" value={form[key]} onChange={set(key)} type={type} inputMode={key === 'accountNumber' || key === 'pincode' ? 'numeric' : undefined} maxLength={maxLength} /></label>;
   const chooseImage = (key: keyof typeof images) => async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -93,7 +99,17 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
     if (file.size > 5 * 1024 * 1024) { setError('Each Fingpay document image must be 5 MB or smaller.'); return; }
     setImages((value) => ({ ...value, [key]: file }));
   };
-  const imageField = (key: keyof typeof images, label: string) => <label className="grid min-w-0 gap-1 text-sm"><span className="min-w-0">{label} (image, max 5 MB)</span><input type="file" accept="image/*" onChange={chooseImage(key)} className="w-full min-w-0 max-w-full rounded-lg border bg-background px-3 py-2 text-xs" />{images[key] && <span className="break-all text-xs text-muted-foreground">Selected: {images[key]?.name}</span>}</label>;
+  const imageField = (key: keyof typeof images, label: string) => <label className="group relative flex min-h-[88px] min-w-0 cursor-pointer items-center gap-3 overflow-hidden rounded-xl border border-dashed border-border bg-muted/20 p-3.5 transition-colors hover:border-primary/50 hover:bg-accent/30 focus-within:ring-2 focus-within:ring-primary/20">
+    <input type="file" accept="image/*" onChange={chooseImage(key)} className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0" aria-label={`Upload ${label}`} />
+    <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-background text-muted-foreground shadow-sm ring-1 ring-border transition duration-200 group-hover:-translate-y-0.5 group-hover:text-primary group-hover:ring-primary/30">
+      {images[key] ? <CheckCircle2 className="size-5 text-emerald-500" /> : <UploadCloud className="size-5 transition-transform duration-200 group-hover:-translate-y-0.5" />}
+    </span>
+    <span className="grid min-w-0 gap-1">
+      <span className="truncate text-sm font-semibold">{label}</span>
+      <span className="text-xs font-normal text-muted-foreground">{images[key] ? images[key]?.name : 'Choose an image · JPG or PNG · max 5 MB'}</span>
+      <span className="text-[11px] font-medium text-primary">{images[key] ? 'Click to replace' : 'Click to upload'}</span>
+    </span>
+  </label>;
   const registerMerchant = async () => {
     const payload = new FormData();
     const selectedBankName = banks.find((bank) => bank.iinno === form.bankIIN)?.bankName || form.bankName;
@@ -125,21 +141,30 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
     dismissError();
   };
 
-  return <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-hidden bg-black/50 p-2 sm:items-center sm:p-5">
-    <div className="no-scrollbar max-h-[92dvh] w-full min-w-0 max-w-xl overflow-x-hidden overflow-y-auto rounded-2xl border bg-background p-5 shadow-2xl">
-      <div className="mb-4 flex items-center justify-between"><div><h2 className="text-lg font-semibold">{currentStep === 'register' ? 'Fingpay merchant registration' : currentStep === 'ekyc' ? 'Fingpay eKYC' : currentStep === 'ekyc_biometric' ? 'Complete merchant eKYC' : currentStep === 'twofa' ? 'Fingpay daily login' : 'Fingpay AEPS ready'}</h2><p className="text-sm text-muted-foreground">Fingpay direct AEPS onboarding</p></div><button onClick={onClose} className="rounded-lg p-2" aria-label="Close"><X size={18} /></button></div>
-      {currentStep === 'register' ? <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-        <label className="grid min-w-0 gap-1 text-sm"><span className="min-w-0">Merchant login ID</span><input className="w-full min-w-0 max-w-full cursor-not-allowed rounded-lg border bg-muted/50 px-3 py-2 text-muted-foreground" value={form.merchantLoginId} readOnly disabled /></label>
-        <label className="grid min-w-0 gap-1 text-sm"><span className="min-w-0">Merchant PIN</span><input className="w-full min-w-0 max-w-full rounded-lg border bg-background px-3 py-2" value={form.merchantLoginPin} onChange={(e) => setForm((value) => ({ ...value, merchantLoginPin: e.target.value.replace(/\D/g, '').slice(0, 4) }))} type="password" inputMode="numeric" maxLength={4} /><span className="text-xs text-muted-foreground">Create a 4-digit PIN for this merchant</span></label>
-        {field('shopAddress', 'Shop address')}{field('city', 'City')}{field('district', 'District')}
-        <label className="grid min-w-0 gap-1 text-sm"><span>State</span><select className="w-full min-w-0 max-w-full rounded-lg border bg-background px-3 py-2" value={form.stateCode} onChange={(event) => { const row = states.find((item) => item.code === event.target.value); setForm((value) => ({ ...value, state: row?.label || '', stateCode: event.target.value })); }}><option value="">Select Fingpay state</option>{states.map((row) => <option key={row.code} value={row.code}>{row.label}</option>)}</select></label>
-        {field('pincode', 'Shop pincode', 'number')}
-        <label className="grid min-w-0 gap-1 text-sm"><span className="min-w-0">Aadhaar-linked bank (also used for settlement)</span><select className="w-full min-w-0 max-w-full rounded-lg border bg-background px-3 py-2" value={form.bankIIN} onChange={(event) => { const bank = banks.find((row) => row.iinno === event.target.value); setForm((value) => ({ ...value, bankIIN: event.target.value, bankName: bank?.bankName || '' })); }}><option value="">Select bank from Fingpay IIN list</option>{banks.map((row) => <option key={row.iinno} value={row.iinno}>{row.bankName}</option>)}</select></label>
-        {field('accountNumber', 'Account number', 'number')}
-        {field('ifsc', 'IFSC (11 characters)', 'text', 11)}{field('branch', 'Bank branch')}{field('accountName', 'Account holder name')}
-        {imageField('merchantPanImage', 'Merchant PAN card')}{imageField('maskedAadharImage', 'Masked Aadhaar card')}{imageField('backgroundImageOfShop', 'Shop front photo')}
-        <label className="grid gap-1 text-sm sm:col-span-2"><span>Business type</span><select className="rounded-lg border bg-background px-3 py-2" value={form.companyType} onChange={set('companyType')}><option value="">Select Fingpay business type</option>{types.map((row) => <option key={row.code} value={row.code}>{row.label}</option>)}</select></label>
-        <button disabled={busy || !types.length || !form.bankIIN || !form.stateCode || !images.merchantPanImage || !images.maskedAadharImage || !images.backgroundImageOfShop} onClick={() => run(registerMerchant)} className="btn-primary rounded-xl px-4 py-3 font-semibold disabled:opacity-50 sm:col-span-2">Submit registration</button>
+  return <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-hidden bg-black/55 p-2 sm:p-5">
+    <div className="no-scrollbar max-h-[94dvh] w-full min-w-0 max-w-5xl overflow-x-hidden overflow-y-auto rounded-3xl border bg-background p-5 shadow-2xl sm:p-7">
+      <div className="sticky top-0 z-10 -mx-5 mb-6 flex items-center justify-between border-b bg-background/95 px-5 pb-4 pt-1 backdrop-blur sm:-mx-7 sm:px-7">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary"><Landmark size={20} /></span>
+          <div className="min-w-0"><h2 className="text-lg font-semibold sm:text-xl">{currentStep === 'register' ? 'Fingpay merchant registration' : currentStep === 'ekyc' ? 'Fingpay eKYC' : currentStep === 'ekyc_biometric' ? 'Complete merchant eKYC' : currentStep === 'twofa' ? 'Fingpay daily login' : 'Fingpay AEPS ready'}</h2><p className="mt-0.5 text-sm text-muted-foreground">Fingpay direct AEPS onboarding</p></div>
+        </div>
+        <button onClick={onClose} className="ml-3 grid size-10 shrink-0 place-items-center rounded-xl border border-transparent text-muted-foreground transition hover:border-border hover:bg-muted hover:text-foreground" aria-label="Close"><X size={19} /></button>
+      </div>
+      {currentStep === 'register' ? <div className="grid min-w-0 gap-x-5 gap-y-5 md:grid-cols-2">
+        <label className="grid min-w-0 content-start gap-2 text-sm font-medium"><span className="min-h-5 leading-5">Merchant login ID</span><input className="h-11 w-full min-w-0 cursor-not-allowed rounded-xl border border-input bg-muted/50 px-3.5 text-sm font-normal text-muted-foreground" value={form.merchantLoginId} readOnly disabled /></label>
+        <label className="grid min-w-0 content-start gap-2 text-sm font-medium"><span className="min-h-5 leading-5">Create merchant PIN</span><input className="h-11 w-full min-w-0 rounded-xl border border-input bg-background/70 px-3.5 text-sm font-normal transition focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10" value={form.merchantLoginPin} onChange={(e) => setForm((value) => ({ ...value, merchantLoginPin: e.target.value.replace(/\D/g, '').slice(0, 4) }))} type="password" inputMode="numeric" maxLength={4} placeholder="4 digits" /><span className="-mt-1 text-xs font-normal text-muted-foreground">Use a new 4-digit PIN for Fingpay</span></label>
+        {field('shopAddress', 'Shop address', 'text', undefined, 'md:col-span-2')}
+        {field('city', 'City')}{field('district', 'District')}
+        <label className="grid min-w-0 content-start gap-2 text-sm font-medium"><span className="min-h-5 leading-5">State</span><select className="h-11 w-full min-w-0 rounded-xl border border-input bg-background/70 px-3.5 text-sm font-normal transition focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10" value={form.stateCode} onChange={(event) => { const row = states.find((item) => item.code === event.target.value); setForm((value) => ({ ...value, state: row?.label || '', stateCode: event.target.value })); }}><option value="">Choose state</option>{states.map((row) => <option key={row.code} value={row.code}>{row.label}</option>)}</select></label>
+        {field('pincode', 'Shop PIN code', 'text', 6)}
+        <label className="grid min-w-0 content-start gap-2 text-sm font-medium"><span className="min-h-5 leading-5">Settlement bank</span><select className="h-11 w-full min-w-0 rounded-xl border border-input bg-background/70 px-3.5 text-sm font-normal transition focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10" value={form.bankIIN} onChange={(event) => { const bank = banks.find((row) => row.iinno === event.target.value); setForm((value) => ({ ...value, bankIIN: event.target.value, bankName: bank?.bankName || '' })); }}><option value="">Choose Aadhaar-linked bank</option>{banks.map((row) => <option key={row.iinno} value={row.iinno}>{row.bankName}</option>)}</select><span className="-mt-1 text-xs font-normal text-muted-foreground">Use the bank linked to the retailer’s Aadhaar</span></label>
+        {field('accountNumber', 'Bank account number', 'text', 18)}
+        {field('ifsc', 'IFSC code', 'text', 11)}{field('branch', 'Bank branch')}{field('accountName', 'Account holder name')}
+        <div className="grid min-w-0 gap-3 md:col-span-2 xl:grid-cols-3">
+          {imageField('merchantPanImage', 'Merchant PAN card')}{imageField('maskedAadharImage', 'Masked Aadhaar card')}{imageField('backgroundImageOfShop', 'Shop front photo')}
+        </div>
+        <label className="grid min-w-0 content-start gap-2 text-sm font-medium md:col-span-2"><span className="min-h-5 leading-5">Business type</span><select className="h-11 w-full min-w-0 rounded-xl border border-input bg-background/70 px-3.5 text-sm font-normal transition focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10" value={form.companyType} onChange={set('companyType')}><option value="">Choose business type</option>{types.map((row) => <option key={row.code} value={row.code}>{row.label}</option>)}</select></label>
+        <button disabled={busy || !types.length || !form.bankIIN || !form.stateCode || !images.merchantPanImage || !images.maskedAadharImage || !images.backgroundImageOfShop} onClick={() => run(registerMerchant)} className="btn-primary mt-1 min-h-12 rounded-xl px-5 py-3 font-semibold shadow-sm transition hover:shadow-md disabled:opacity-50 md:col-span-2">Submit merchant registration</button>
       </div> : currentStep === 'ekyc' ? <div className="grid gap-3">
         <label className="grid gap-1 text-sm"><span>Scanner serial number</span><input className="rounded-lg border bg-background px-3 py-2" value={serial} onChange={(e) => setSerial(e.target.value)} /></label>
         {otpSent && <label className="grid gap-1 text-sm"><span>eKYC OTP</span><input className="rounded-lg border bg-background px-3 py-2" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 8))} inputMode="numeric" /></label>}
