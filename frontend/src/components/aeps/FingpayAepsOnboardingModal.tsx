@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Loader2, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { Link } from 'react-router-dom';
 import { captureBiometric, type DeviceBrand } from '../../utils/rdService';
 
 type Props = {
@@ -116,6 +117,7 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
   };
   const currentStep = step === 'ready' && !status?.isDailyAuthDoneToday ? 'twofa' : step;
   const dismissError = () => { setError(''); setErrorNextStep(null); };
+  const panBlocked = /pan\s+is\s+blocked|blocked\s+pan/i.test(error);
   const continueToErrorStep = () => {
     if (errorNextStep) setStep(errorNextStep);
     if (errorNextStep === 'ekyc' || errorNextStep === 'register') { setOtpSent(false); setOtp(''); }
@@ -153,9 +155,17 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
         {currentStep === 'twofa' && <button disabled={busy} onClick={() => run(async () => { await call('reset-step', { targetStep: 'ekyc' }); setOtp(''); setOtpSent(false); setPid(''); setStep('ekyc'); })} className="rounded-xl border px-3 py-2 text-sm text-muted-foreground hover:text-foreground">Redo merchant eKYC</button>}
         {!!kycMessage && <p className="rounded-lg bg-muted p-3 text-sm">{kycMessage}</p>}
       </div> : <div className="grid gap-4"><p>Merchant eKYC and today’s Fingpay login are complete.</p><button onClick={onClose} className="btn-primary rounded-xl px-4 py-3 font-semibold">Continue</button></div>}
-      {!!error && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      {errorNextStep && <button disabled={busy} onClick={continueToErrorStep} className="mt-2 w-full rounded-xl border px-4 py-3 text-sm font-semibold">Continue to {errorNextStep === 'register' ? 'merchant registration' : errorNextStep === 'ekyc' ? 'merchant eKYC' : 'daily Fingpay login'}</button>}
       {busy && <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="animate-spin" size={16} />Contacting Fingpay…</p>}
     </div>
+    {!!error && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/60 p-4" role="alertdialog" aria-modal="true" aria-labelledby="fingpay-error-title" aria-describedby="fingpay-error-message">
+      <div className="w-full max-w-md rounded-2xl border bg-background p-5 shadow-2xl">
+        <div className="mb-3 flex items-start justify-between gap-3">
+          <div><h3 id="fingpay-error-title" className="text-lg font-semibold">{panBlocked ? 'PAN verification blocked' : 'Fingpay request needs attention'}</h3><p id="fingpay-error-message" className="mt-2 text-sm text-muted-foreground">{error}</p></div>
+          <button onClick={dismissError} className="shrink-0 rounded-lg p-2" aria-label="Close error"><X size={18} /></button>
+        </div>
+        {errorNextStep ? <button disabled={busy} onClick={continueToErrorStep} className="btn-primary w-full rounded-xl px-4 py-3 font-semibold">Continue to {errorNextStep === 'register' ? 'merchant registration' : errorNextStep === 'ekyc' ? 'merchant eKYC' : 'daily Fingpay login'}</button> : panBlocked ? <Link to="/support" onClick={onClose} className="btn-primary block w-full rounded-xl px-4 py-3 text-center font-semibold">Contact support</Link> : <button onClick={dismissError} className="btn-primary w-full rounded-xl px-4 py-3 font-semibold">Okay</button>}
+        {errorNextStep && <button onClick={dismissError} className="mt-2 w-full rounded-xl border px-4 py-3 font-semibold">Close</button>}
+      </div>
+    </div>}
   </div>;
 }
