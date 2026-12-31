@@ -147,7 +147,7 @@ export const FingpayAepsOnboardingSheet: React.FC<{
           {documentButton('maskedAadharImage', 'Masked Aadhaar image')}
           {documentButton('backgroundImageOfShop', 'Shop-front photo')}
           {error}
-          <Button icon="content-save-outline" loading={action.pending} disabled={!form.bankIIN || !form.stateCode || !images.merchantPanImage || !images.maskedAadharImage || !images.backgroundImageOfShop} fullWidth onPress={() => action.run(async () => api.fingpayAepsRegister({ ...form, ...(await coordsPayload()) }, images as any))}>
+          <Button icon="content-save-outline" loading={action.pending} disabled={!form.bankIIN || !form.stateCode || !images.merchantPanImage || !images.maskedAadharImage || !images.backgroundImageOfShop} fullWidth onPress={() => action.run(async () => api.fingpayAepsRegister({ ...form, bankName: banks.find((bank) => bank.iinno === form.bankIIN)?.bankName || form.bankName, ...(await coordsPayload()) }, images as any))}>
             Submit Fingpay registration
           </Button>
         </View>

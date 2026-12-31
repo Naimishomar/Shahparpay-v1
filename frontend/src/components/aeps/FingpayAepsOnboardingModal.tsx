@@ -97,7 +97,8 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
   const imageField = (key: keyof typeof images, label: string) => <label className="grid min-w-0 gap-1 text-sm"><span className="min-w-0">{label} (image, max 5 MB)</span><input type="file" accept="image/*" onChange={chooseImage(key)} className="w-full min-w-0 max-w-full rounded-lg border bg-background px-3 py-2 text-xs" />{images[key] && <span className="break-all text-xs text-muted-foreground">Selected: {images[key]?.name}</span>}</label>;
   const registerMerchant = async () => {
     const payload = new FormData();
-    Object.entries(form).forEach(([key, value]) => payload.append(key, value));
+    const selectedBankName = banks.find((bank) => bank.iinno === form.bankIIN)?.bankName || form.bankName;
+    Object.entries({ ...form, bankName: selectedBankName }).forEach(([key, value]) => payload.append(key, value));
     if (coords.latitude !== undefined) payload.append('latitude', String(coords.latitude));
     if (coords.longitude !== undefined) payload.append('longitude', String(coords.longitude));
     for (const key of ['merchantPanImage', 'maskedAadharImage', 'backgroundImageOfShop'] as const) if (images[key]) payload.append(key, images[key] as File);

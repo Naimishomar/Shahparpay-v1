@@ -287,6 +287,18 @@ const unwrapList = (response) => {
   return candidates.find(Array.isArray) || [];
 };
 
+const fingpayBankRows = (response) => unwrapList(response).map((row) => ({
+  iinno: String(row.iin ?? row.iinno ?? row.bankIIN ?? row.bankIin ?? ''),
+  bankName: String(row.bankName ?? row.name ?? '').trim(),
+})).filter((row) => /^\d{5,8}$/.test(row.iinno) && row.bankName);
+
+const fingpayBankNameForIin = async (iin) => {
+  const normalizedIin = digits(iin);
+  if (!/^\d{5,8}$/.test(normalizedIin)) return '';
+  const response = await fingpayGet('/fpaepsservice/api/bankdata/bank/details/');
+  return fingpayBankRows(response).find((row) => row.iinno === normalizedIin)?.bankName || '';
+};
+
 export const getFingpayCompanyTypes = async (_req, res) => {
   try {
     const response = await fingpayGet('/fpaepsweb/api/onboarding/get/companyType/master');
@@ -318,10 +330,7 @@ export const getFingpayAepsStates = async (_req, res) => {
 export const getFingpayAepsBanks = async (_req, res) => {
   try {
     const response = await fingpayGet('/fpaepsservice/api/bankdata/bank/details/');
-    const rows = unwrapList(response).map((row) => ({
-      iinno: String(row.iin ?? row.iinno ?? row.bankIIN ?? row.bankIin ?? ''),
-      bankName: String(row.bankName ?? row.name ?? '').trim(),
-    })).filter((row) => /^\d{5,8}$/.test(row.iinno) && row.bankName);
+    const rows = fingpayBankRows(response);
     if (!rows.length) return res.status(502).json({ success: false, message: fingpayMessage(response, 'Fingpay bank list is unavailable.') });
     return res.status(200).json({ success: true, data: rows });
   } catch (error) {
@@ -363,8 +372,9 @@ export const registerFingpayMerchant = async (req, res) => {
     const backgroundImageOfShop = uploadedImage('backgroundImageOfShop');
     const merchantLoginId = await nextFingpayMerchantLoginId();
     const merchantLoginPin = safe(b.merchantLoginPin);
+    const bankName = safe(b.bankName) || await fingpayBankNameForIin(b.bankIIN);
     const required = ['shopAddress', 'city', 'district', 'state', 'pincode', 'bankName', 'accountNumber', 'ifsc', 'branch', 'accountName'];
-    const missing = required.filter((key) => !safe(b[key]));
+    const missing = required.filter((key) => !(key === 'bankName' ? bankName : safe(b[key])));
     if (!/^[A-Za-z0-9]{5,25}$/.test(merchantLoginId)) missing.push('merchantLoginId');
     if (!/^\d{4}$/.test(merchantLoginPin)) missing.push('merchantLoginPin');
     if (!Number.isInteger(Number(b.companyType)) || Number(b.companyType) <= 0) missing.push('companyType');
@@ -425,7 +435,7 @@ export const registerFingpayMerchant = async (req, res) => {
         settlementV1: {
           companyBankAccountNumber: digits(b.accountNumber),
           bankIfscCode: safe(b.ifsc).toUpperCase(),
-          companyBankName: safe(b.bankName),
+          companyBankName: bankName,
           bankBranchName: safe(b.branch),
           bankAccountName: safe(b.accountName),
         },
