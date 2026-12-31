@@ -610,8 +610,39 @@ const AEPS = () => {
         } finally { setCheckingFingpayStatus(false); }
     };
 
+    const kycRequired = user?.role === 'retailer' && !isLoadingStatus && !merchantStatus.isMerchantKycComplete;
+
     return (
         <div className="flex flex-col gap-6 w-full animate-in fade-in slide-in-from-bottom-2 duration-200">
+            {user?.role === 'retailer' && isLoadingStatus ? (
+                <section className="rounded-3xl border bg-card p-8 shadow-sm flex items-center justify-center gap-3 text-muted-foreground">
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <span className="text-sm font-medium">Checking AEPS KYC status...</span>
+                </section>
+            ) : kycRequired ? (
+                <section
+                    onClick={() => setShowKycModal(true)}
+                    className="cursor-pointer rounded-3xl border bg-card p-8 md:p-10 shadow-sm flex flex-col items-center text-center gap-4"
+                >
+                    <div className={`rounded-2xl p-4 ring-1 ${SILVER_TILE}`}>
+                        <Fingerprint className="h-8 w-8" />
+                    </div>
+                    <div className="space-y-1 max-w-md">
+                        <h1 className="text-xl md:text-2xl font-bold tracking-tight">Complete Merchant eKYC</h1>
+                        <p className="text-sm text-muted-foreground">
+                            AEPS services are locked until your merchant eKYC is completed. Click below to open the KYC verification window.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setShowKycModal(true); }}
+                        className="rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground shadow hover:opacity-90"
+                    >
+                        Complete Merchant eKYC
+                    </button>
+                </section>
+            ) : (
+            <>
             {/* Hero: title, daily auth status, service tabs */}
             <section className="relative overflow-hidden top-glow rounded-3xl border bg-card p-6 md:p-8 shadow-sm">
 
@@ -1056,6 +1087,8 @@ const AEPS = () => {
                     </div>
                 )}
             </section>
+            </>
+            )}
 
             {/* Receipt Modal */}
             {showReceiptModal && receiptData && (() => {
