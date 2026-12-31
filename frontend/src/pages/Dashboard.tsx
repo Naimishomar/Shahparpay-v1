@@ -45,6 +45,7 @@ const ACCENTS = {
 
 const QUICK_ACTIONS = [
     { title: 'AEPS Services', hint: 'Cash withdrawal & inquiry', url: '/aeps', service: 'aeps' as const, icon: Fingerprint, accent: 'emerald' },
+    { title: 'UPI Cash Withdrawal', hint: 'Customer pays by UPI QR', url: '/upi-cash-withdrawal', service: 'aeps' as const, provider: 'upi' as const, icon: QrCode, accent: 'cyan' },
     { title: 'Lead Generation', hint: 'Credit cards & loans', url: '/lead-generation', service: 'lead' as const, icon: Users, accent: 'violet' },
     { title: 'PAN Card', hint: 'Apply NSDL PAN', url: '/pan', service: 'pan' as const, icon: CreditCard, accent: 'orange' },
     { title: 'TaxSuite Filing', hint: 'Income tax return', url: '/itr', service: 'itr' as const, icon: FileText, accent: 'blue' },
@@ -474,7 +475,7 @@ const Dashboard = () => {
                 <PortalSpotlight className="lg:col-span-2 rounded-2xl p-5">
                     <h3 className="text-lg font-semibold mb-4">Quick actions</h3>
                     <div className="stage-list grid grid-cols-2 gap-3">
-                        {QUICK_ACTIONS.filter((a) => isServiceEnabled(user, a.service)).map(({ title, hint, url, icon: Icon, accent }) => (
+                        {QUICK_ACTIONS.filter((a) => isServiceEnabled(user, a.service) && (!('provider' in a) || usesAepsProvider(user, 'fingpay') || usesAepsProvider(user, 'icchhamati'))).map(({ title, hint, url, icon: Icon, accent }) => (
                             <GlareHover key={url} width="100%" height="100%" borderRadius="0.75rem" glareColor="#B9A8F0" glareOpacity={0.45} blendMode="normal" rimGlint={false} style={{ display: 'grid', placeItems: 'stretch', borderWidth: 0 }}>
                             <button
                                 onClick={() => navigate(url)}

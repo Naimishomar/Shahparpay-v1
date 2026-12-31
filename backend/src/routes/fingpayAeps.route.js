@@ -22,6 +22,7 @@ import {
   getFingpayAepsBanks,
   checkFingpayAepsTransaction,
   checkFingpayMerchantKycStatus,
+  resetFingpayOnboardingStep,
 } from '../controllers/fingpayAeps.controller.js';
 
 const router = express.Router();
@@ -40,6 +41,7 @@ router.post('/ekyc/send-otp', requireService('aeps'), sendFingpayEkycOtp);
 router.post('/ekyc/verify-otp', requireService('aeps'), verifyFingpayEkycOtp);
 router.post('/ekyc/biometric', requireService('aeps'), submitFingpayEkycBiometric);
 router.post('/ekyc/status-check', requireService('aeps'), checkFingpayMerchantKycStatus);
+router.post('/reset-step', requireService('aeps'), resetFingpayOnboardingStep);
 router.post('/device', setFingpayAepsDevice);
 router.post('/2fa', requireService('aeps'), submitFingpayAepsTwoFactor);
 router.post('/txn-otp', requireService('aeps'), sendFingpayAepsTxnOtp);

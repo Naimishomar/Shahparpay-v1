@@ -46,6 +46,65 @@ const setStep = async (retailer, step, fields = {}) => {
   await retailer.save();
 };
 
+const resetToOnboardingStep = async (retailer, targetStep) => {
+  if (targetStep === 'register') {
+    await setStep(retailer, 'register', {
+      merchantLoginId: null,
+      merchantLoginPin: null,
+      ekycTransactionId: null,
+      ekycPrimaryKeyId: null,
+      ekycEncodedTxnId: null,
+      ekycOtpSentAt: null,
+      ekycOtpVerifiedAt: null,
+      ekycProviderStatus: null,
+      bankKycProviderStatus: null,
+      twoFactorAt: null,
+    });
+    return;
+  }
+  await setStep(retailer, 'ekyc', {
+    ekycOtpSentAt: null,
+    ekycOtpVerifiedAt: null,
+    ekycPrimaryKeyId: null,
+    ekycEncodedTxnId: null,
+  });
+};
+
+const recoverOnboardingFailure = async (res, retailer, response, fallbackMessage) => {
+  const message = fingpayMessage(response, fallbackMessage);
+  const payloadData = response?.data && typeof response.data === 'object' && !Array.isArray(response.data) ? response.data : {};
+  const code = String(
+    response?.statusCode ?? response?.apiStatusCode ?? field(payloadData, 'errorCode', 'responseCode', 'statusCode', 'transactionStatusCode') ?? ''
+  ).trim().toUpperCase();
+
+  if (code === 'FP100' || /already\s*completed\s*bank\s*ekyc/i.test(message)) {
+    await setStep(retailer, 'twofa');
+    return res.status(200).json({ success: true, message, data: { ...payloadData, step: 'twofa' } });
+  }
+  if (code === 'FP071' || /account\s*is\s*being\s*validated/i.test(message)) {
+    return res.status(400).json({
+      success: false,
+      message: `${message} (Bank TID is pending; please retry after T+2 days.)`,
+      data: response?.data ?? null,
+    });
+  }
+
+  const needsRegister = /^(?:500[1-9]|50[1-4]\d)$/.test(code) ||
+    /bank\s*verif|invalid\s*account|invalid\s*ifsc|account\s*(?:is\s*)?invalid|merchant\s*(?:not\s*(?:found|registered|exist)|invalid|deactivat|reject|block)|kyc\s*reject|re-?register/i.test(message);
+  const needsEkyc = code === 'FP097' ||
+    /send\s*(?:&|and)\s*validate\s*otp|otp\s*before\s*(?:giving\s*)?biometric|otp\s*expir|invalid\s*otp\s*session|ekyc\s*(?:not\s*(?:done|complete|verified)|pending|required)|complete\s*(?:bank|merchant)?\s*ekyc/i.test(message);
+
+  if (needsRegister && !fingpayKycDone(retailer)) {
+    await resetToOnboardingStep(retailer, 'register');
+    return res.status(400).json({ success: false, message, data: { ...payloadData, step: 'register' } });
+  }
+  if (needsEkyc) {
+    await resetToOnboardingStep(retailer, 'ekyc');
+    return res.status(400).json({ success: false, message, data: { ...payloadData, step: 'ekyc' } });
+  }
+  return res.status(400).json({ success: false, message, data: response?.data ?? null });
+};
+
 const locationOf = (body) => {
   const latitude = Number(body?.latitude);
   const longitude = Number(body?.longitude);
@@ -424,7 +483,7 @@ export const sendFingpayEkycOtp = async (req, res) => {
       plainHashOnly: true,
       headers: { deviceIMEI: safe(retailer.fingpayAeps.deviceIMEI || req.body?.deviceIMEI) },
     });
-    if (!fingpaySucceeded(response)) return res.status(400).json({ success: false, message: fingpayMessage(response, 'Could not send Fingpay eKYC OTP.'), data: response?.data ?? null });
+    if (!fingpaySucceeded(response)) return recoverOnboardingFailure(res, retailer, response, 'Could not send Fingpay eKYC OTP.');
     const d = responseObject(response);
     const primaryKeyId = Number(field(d, 'primaryKeyId', 'primarykeyId'));
     const encodeFPTxnId = safe(field(d, 'encodeFPTxnId', 'encodedFPTxnId'));
@@ -461,7 +520,7 @@ export const verifyFingpayEkycOtp = async (req, res) => {
       plainHashOnly: true,
       headers: { deviceIMEI: safe(retailer.fingpayAeps.deviceIMEI || req.body?.deviceIMEI) },
     });
-    if (!fingpaySucceeded(response)) return res.status(400).json({ success: false, message: fingpayMessage(response, 'Fingpay eKYC OTP was not accepted.'), data: response?.data ?? null });
+    if (!fingpaySucceeded(response)) return recoverOnboardingFailure(res, retailer, response, 'Fingpay eKYC OTP was not accepted.');
     await setStep(retailer, 'ekyc_biometric', { ekycOtpVerifiedAt: new Date() });
     return res.status(200).json({ success: true, message: fingpayMessage(response, 'eKYC OTP verified.'), data: { step: 'ekyc_biometric' } });
   } catch (error) {
@@ -501,18 +560,7 @@ export const submitFingpayEkycBiometric = async (req, res) => {
       plainHashOnly: true,
       headers: { deviceIMEI: safe(retailer.fingpayAeps.deviceIMEI || req.body?.deviceIMEI) },
     });
-    if (!fingpaySucceeded(response)) {
-      const message = fingpayMessage(response, 'Fingpay biometric eKYC was not accepted.');
-      if (/send\s*(?:&|and)\s*validate\s*otp|otp\s*before\s*(?:giving\s*)?biometric/i.test(message)) {
-        await setStep(retailer, 'ekyc', { ekycOtpSentAt: null, ekycOtpVerifiedAt: null, ekycPrimaryKeyId: null, ekycEncodedTxnId: null });
-        return res.status(400).json({
-          success: false,
-          message,
-          data: { ...(response?.data && typeof response.data === 'object' ? response.data : {}), step: 'ekyc' },
-        });
-      }
-      return res.status(400).json({ success: false, message, data: response?.data ?? null });
-    }
+    if (!fingpaySucceeded(response)) return recoverOnboardingFailure(res, retailer, response, 'Fingpay biometric eKYC was not accepted.');
     await setStep(retailer, 'twofa');
     return res.status(200).json({ success: true, message: fingpayMessage(response, 'Merchant eKYC completed. Complete today’s AEPS login next.'), data: { step: 'twofa' } });
   } catch (error) {
@@ -592,11 +640,35 @@ export const submitFingpayAepsTwoFactor = async (req, res) => {
       captureResponse: { ...captureResponse, adhaarNumber: digits(retailer.aadhaarNumber), indicatorforUID: '0' },
       ...coords,
     }, { headers: { deviceIMEI: safe(retailer.fingpayAeps.deviceIMEI || req.body?.deviceIMEI) } });
-    if (!fingpaySucceeded(response)) return res.status(400).json({ success: false, message: fingpayMessage(response, 'Fingpay daily login was not accepted.'), data: response?.data ?? null });
+    if (!fingpaySucceeded(response)) return recoverOnboardingFailure(res, retailer, response, 'Fingpay daily login was not accepted.');
     await setStep(retailer, 'ready');
     return res.status(200).json({ success: true, message: fingpayMessage(response, 'Fingpay daily login completed.'), data: { step: 'ready', merchantTranId } });
   } catch (error) {
     return fail(res, 'daily login', error);
+  }
+};
+
+/** Allows returning to an earlier onboarding step if Fingpay rejects details or session state. */
+export const resetFingpayOnboardingStep = async (req, res) => {
+  try {
+    const retailer = await ownMerchant(req);
+    if (!retailer) return res.status(404).json({ success: false, message: 'Retailer not found.' });
+    const targetStep = req.body?.targetStep === 'register' ? 'register' : req.body?.targetStep === 'ekyc' ? 'ekyc' : null;
+    if (!targetStep) return res.status(400).json({ success: false, message: 'Specify a valid onboarding step.' });
+    if (targetStep === 'register' && fingpayKycDone(retailer)) {
+      return res.status(409).json({ success: false, message: 'Completed merchant eKYC cannot be reset to registration.' });
+    }
+    if (targetStep === 'ekyc' && !retailer.fingpayAeps?.merchantLoginId) {
+      return res.status(409).json({ success: false, message: 'Complete merchant registration first.' });
+    }
+    await resetToOnboardingStep(retailer, targetStep);
+    return res.status(200).json({
+      success: true,
+      message: targetStep === 'register' ? 'Returned to merchant registration.' : 'Returned to eKYC OTP step.',
+      data: { step: targetStep },
+    });
+  } catch (error) {
+    return fail(res, 'onboarding step reset', error);
   }
 };
 
