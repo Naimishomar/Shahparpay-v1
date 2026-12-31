@@ -26,6 +26,7 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
   const [types, setTypes] = useState<{ code: string; label: string }[]>([]);
   const [form, setForm] = useState({ merchantLoginId: status?.merchantLoginId || '', merchantLoginPin: '', shopAddress: '', city: '', district: '', state: '', stateCode: '', pincode: '', bankName: '', bankIIN: status?.bankIIN || '', accountNumber: '', ifsc: '', branch: '', accountName: '', companyType: '' });
   const [error, setError] = useState('');
+  const [errorNextStep, setErrorNextStep] = useState<'register' | 'ekyc' | 'twofa' | null>(null);
   const [banks, setBanks] = useState<{ iinno: string; bankName: string }[]>([]);
   const [states, setStates] = useState<{ code: string; label: string }[]>([]);
   const [images, setImages] = useState<{ merchantPanImage: File | null; maskedAadharImage: File | null; backgroundImageOfShop: File | null }>({ merchantPanImage: null, maskedAadharImage: null, backgroundImageOfShop: null });
@@ -69,16 +70,13 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
   };
   const run = async (action: () => Promise<any>) => {
     if (busy) return;
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setErrorNextStep(null);
     try { await action(); await onChanged(); }
     catch (e: any) {
       setError(e?.response?.data?.message || e?.message || 'Fingpay request failed.');
       const nextStep = e?.response?.data?.data?.step;
+      setErrorNextStep(nextStep === 'register' || nextStep === 'ekyc' || nextStep === 'twofa' ? nextStep : null);
       if (nextStep === 'register' || nextStep === 'ekyc' || nextStep === 'twofa') {
-        setStep(nextStep);
-        setOtpSent(false);
-        setOtp('');
-        setPid('');
         try { await onChanged(); } catch { /* ignore refresh error */ }
       }
     }
@@ -117,6 +115,13 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
     catch (e: any) { setError(e?.message || 'Fingerprint capture failed.'); }
   };
   const currentStep = step === 'ready' && !status?.isDailyAuthDoneToday ? 'twofa' : step;
+  const dismissError = () => { setError(''); setErrorNextStep(null); };
+  const continueToErrorStep = () => {
+    if (errorNextStep) setStep(errorNextStep);
+    if (errorNextStep === 'ekyc' || errorNextStep === 'register') { setOtpSent(false); setOtp(''); }
+    setPid('');
+    dismissError();
+  };
 
   return <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-hidden bg-black/50 p-2 sm:items-center sm:p-5">
     <div className="no-scrollbar max-h-[92dvh] w-full min-w-0 max-w-xl overflow-x-hidden overflow-y-auto rounded-2xl border bg-background p-5 shadow-2xl">
@@ -149,6 +154,7 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
         {!!kycMessage && <p className="rounded-lg bg-muted p-3 text-sm">{kycMessage}</p>}
       </div> : <div className="grid gap-4"><p>Merchant eKYC and today’s Fingpay login are complete.</p><button onClick={onClose} className="btn-primary rounded-xl px-4 py-3 font-semibold">Continue</button></div>}
       {!!error && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {errorNextStep && <button disabled={busy} onClick={continueToErrorStep} className="mt-2 w-full rounded-xl border px-4 py-3 text-sm font-semibold">Continue to {errorNextStep === 'register' ? 'merchant registration' : errorNextStep === 'ekyc' ? 'merchant eKYC' : 'daily Fingpay login'}</button>}
       {busy && <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="animate-spin" size={16} />Contacting Fingpay…</p>}
     </div>
   </div>;
