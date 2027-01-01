@@ -91,7 +91,7 @@ export const fingpayPost = async (path, payload, { timeout = 60000, encrypt = tr
       provider: 'fingpay', method: 'POST', path, httpStatus: response.status,
       providerStatus: response.data?.apiStatusCode ?? response.data?.responseCode ?? response.data?.statusCode,
       durationMs: Date.now() - startedAt,
-      providerMessage: response.data?.apiStatusMessage ?? response.data?.responseMessage ?? response.data?.data?.remarks ?? response.data?.message ?? null,
+      providerMessage: response.data?.apiStatusMessage ?? response.data?.responseMessage ?? response.data?.data?.apiStatusMessage ?? response.data?.data?.responseMessage ?? response.data?.data?.remarks ?? response.data?.data?.message ?? response.data?.message ?? null,
     });
     return response.data;
   } catch (error) {
@@ -188,11 +188,15 @@ export const fingpayUpiThreeWayRecon = async (transaction) => {
   return response.data;
 };
 
-export const fingpaySucceeded = (data) =>
-  data?.apiStatus === true || data?.status === true || String(data?.responseCode || '') === '00';
+export const fingpaySucceeded = (data) => {
+  if (data?.apiStatus === true || data?.status === true) return true;
+  const code = String(data?.apiStatusCode ?? data?.responseCode ?? data?.statusCode ?? '').trim();
+  return code === '00' || code === '10000';
+};
 
 export const fingpayMessage = (data, fallback = 'Fingpay could not complete the request.') => {
-  const msg = String(data?.apiStatusMessage || data?.responseMessage || data?.message || fallback).trim();
+  const nested = data?.data && typeof data.data === 'object' ? data.data : {};
+  const msg = String(data?.apiStatusMessage || data?.responseMessage || nested.apiStatusMessage || nested.responseMessage || nested.message || data?.message || fallback).trim();
   const remarks = String(data?.data?.remarks || '').trim();
   return remarks && !msg.toLowerCase().includes(remarks.toLowerCase()) ? `${msg} — ${remarks}` : msg;
 };

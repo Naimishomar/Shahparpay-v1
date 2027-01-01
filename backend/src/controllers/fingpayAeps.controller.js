@@ -102,7 +102,8 @@ const recoverOnboardingFailure = async (res, retailer, response, fallbackMessage
     await resetToOnboardingStep(retailer, 'ekyc');
     return res.status(400).json({ success: false, message, data: { ...payloadData, step: 'ekyc' } });
   }
-  return res.status(400).json({ success: false, message, data: response?.data ?? null });
+  const userMessage = message === fallbackMessage && code ? `${message} (Fingpay code: ${code}).` : message;
+  return res.status(400).json({ success: false, message: userMessage, data: response?.data ?? null });
 };
 
 const locationOf = (body) => {
