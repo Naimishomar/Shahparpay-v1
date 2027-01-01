@@ -637,22 +637,35 @@ export const submitFingpayAepsTwoFactor = async (req, res) => {
     const captureResponse = fingpayCaptureResponse(req.body?.captureResponse);
     const loginId = retailer.fingpayAeps?.merchantLoginId;
     const pin = retailer.fingpayAeps?.merchantLoginPin;
-    if (!loginId || !pin || !coords || !captureResponse || typeof captureResponse !== 'object') {
-      return res.status(400).json({ success: false, message: 'Complete merchant eKYC and capture the retailer fingerprint for daily login.' });
+    const deviceIMEI = safe(retailer.fingpayAeps?.deviceIMEI || req.body?.deviceIMEI);
+    const bankIIN = digits(retailer.fingpayAeps?.aadhaarBankIIN);
+    const mobileNumber = digits(retailer.contactNumber);
+    const aadhaarNumber = digits(retailer.aadhaarNumber);
+    if (!loginId || !pin || !coords || !captureResponse || typeof captureResponse !== 'object' || !deviceIMEI || !/^\d{5,8}$/.test(bankIIN) || mobileNumber.length !== 10 || aadhaarNumber.length !== 12) {
+      return res.status(400).json({ success: false, message: 'Complete merchant eKYC, verify the retailer bank and contact details, and capture the retailer fingerprint for daily login.' });
     }
     if (!fingpayKycDone(retailer)) return res.status(409).json({ success: false, message: 'Complete Fingpay merchant eKYC before daily login.' });
     const merchantTranId = reference('FPAUO');
     const response = await fingpayPost('/fpaepsservice/auth/tfauth/merchant/validate/aadhar', {
       superMerchantId: Number(fingpayConfig().superMerchantId),
-      merchantLoginId: loginId,
+      merchantUserName: loginId,
       merchantPin: md5(pin),
       transactionType: 'AUO',
       merchantTranId,
-      deviceIMEI: safe(retailer.fingpayAeps.deviceIMEI || req.body?.deviceIMEI),
-      captureResponse: { ...captureResponse, adhaarNumber: digits(retailer.aadhaarNumber), indicatorforUID: '0' },
+      serviceType: 'AEPS',
+      mobileNumber,
+      requestRemarks: 'Shahparpay Fingpay daily biometric authentication',
+      cardnumberORUID: {
+        adhaarNumber: aadhaarNumber,
+        indicatorforUID: 0,
+        nationalBankIdentificationNumber: bankIIN,
+        virtualId: '',
+      },
+      captureResponse,
       ...coords,
-    }, { headers: { deviceIMEI: safe(retailer.fingpayAeps.deviceIMEI || req.body?.deviceIMEI) } });
-    if (!fingpaySucceeded(response)) return recoverOnboardingFailure(res, retailer, response, 'Fingpay daily login was not accepted.');
+    }, { headers: { deviceIMEI } });
+    const responseCode = String(field(transactionRecord(response), 'responseCode') ?? response?.responseCode ?? '').trim();
+    if (responseCode !== '00') return recoverOnboardingFailure(res, retailer, response, 'Fingpay daily login was not accepted.');
     await setStep(retailer, 'ready');
     return res.status(200).json({ success: true, message: fingpayMessage(response, 'Fingpay daily login completed.'), data: { step: 'ready', merchantTranId } });
   } catch (error) {
