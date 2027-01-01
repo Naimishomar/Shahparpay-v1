@@ -89,11 +89,14 @@ export const fingpayPost = async (path, payload, { timeout = 60000, encrypt = tr
     });
     logIntegration('provider_response', {
       provider: 'fingpay', method: 'POST', path, httpStatus: response.status,
-      providerStatus: response.data?.apiStatusCode ?? response.data?.responseCode ?? response.data?.statusCode,
+      providerStatus: response.data?.apiStatusCode ?? response.data?.responseCode ?? response.data?.statusCode ?? response.data?.status,
       durationMs: Date.now() - startedAt,
-      providerMessage: response.data?.apiStatusMessage ?? response.data?.responseMessage ?? response.data?.data?.apiStatusMessage ?? response.data?.data?.responseMessage ?? response.data?.data?.remarks ?? response.data?.data?.message ?? response.data?.message ?? null,
+      providerMessage: response.data?.apiStatusMessage ?? response.data?.responseMessage ?? response.data?.data?.apiStatusMessage ?? response.data?.data?.responseMessage ?? response.data?.data?.remarks ?? response.data?.data?.message ?? response.data?.message ?? response.data?.error ?? response.data?.detail ?? null,
       response: loggableResponse(response.data),
     });
+    if (response.data && typeof response.data === 'object' && !Array.isArray(response.data)) {
+      return { ...response.data, httpStatus: response.status };
+    }
     return response.data;
   } catch (error) {
     logIntegrationError('provider_request_error', error, {
@@ -201,7 +204,12 @@ export const fingpaySucceeded = (data) => {
 
 export const fingpayMessage = (data, fallback = 'Fingpay could not complete the request.') => {
   const nested = data?.data && typeof data.data === 'object' ? data.data : {};
-  const msg = String(data?.apiStatusMessage || data?.responseMessage || nested.apiStatusMessage || nested.responseMessage || nested.message || data?.message || fallback).trim();
+  const msg = String(data?.apiStatusMessage || data?.responseMessage || nested.apiStatusMessage || nested.responseMessage || nested.message || data?.message || '').trim();
   const remarks = String(data?.data?.remarks || '').trim();
-  return remarks && !msg.toLowerCase().includes(remarks.toLowerCase()) ? `${msg} — ${remarks}` : msg;
+  if (msg) return remarks && !msg.toLowerCase().includes(remarks.toLowerCase()) ? `${msg} — ${remarks}` : msg;
+  const httpStatus = Number(data?.httpStatus ?? data?.status);
+  const providerError = typeof data?.error === 'string' ? data.error.trim() : '';
+  if (httpStatus >= 400 && providerError) return `Fingpay returned HTTP ${httpStatus}: ${providerError}. No more specific reason was provided.`;
+  if (httpStatus >= 400) return `Fingpay returned HTTP ${httpStatus} without an error message.`;
+  return fallback;
 };

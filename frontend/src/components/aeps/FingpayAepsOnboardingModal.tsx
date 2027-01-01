@@ -28,6 +28,7 @@ export default function FingpayAepsOnboardingModal({ open, status, authServiceTy
   const [types, setTypes] = useState<{ code: string; label: string }[]>([]);
   const [form, setForm] = useState({ merchantLoginId: status?.merchantLoginId || '', merchantLoginPin: '', shopAddress: '', city: '', district: '', state: '', stateCode: '', pincode: '', bankName: '', bankIIN: status?.bankIIN || '', accountNumber: '', ifsc: '', branch: '', accountName: '', companyType: '' });
   const [error, setError] = useState('');
+  const [providerDiagnostic, setProviderDiagnostic] = useState<{ httpStatus?: number; error?: string; path?: string; timestamp?: number | string } | null>(null);
   const [errorNextStep, setErrorNextStep] = useState<'register' | 'ekyc' | 'twofa' | null>(null);
   const [banks, setBanks] = useState<{ iinno: string; bankName: string }[]>([]);
   const [states, setStates] = useState<{ code: string; label: string }[]>([]);
@@ -72,10 +73,11 @@ export default function FingpayAepsOnboardingModal({ open, status, authServiceTy
   };
   const run = async (action: () => Promise<any>) => {
     if (busy) return;
-    setBusy(true); setError(''); setErrorNextStep(null);
+    setBusy(true); setError(''); setErrorNextStep(null); setProviderDiagnostic(null);
     try { await action(); await onChanged(); }
     catch (e: any) {
       setError(e?.response?.data?.message || e?.message || 'Fingpay request failed.');
+      setProviderDiagnostic(e?.response?.data?.data?.providerDiagnostic || null);
       const nextStep = e?.response?.data?.data?.step;
       setErrorNextStep(nextStep === 'register' || nextStep === 'ekyc' || nextStep === 'twofa' ? nextStep : null);
       if (nextStep === 'register' || nextStep === 'ekyc' || nextStep === 'twofa') {
@@ -134,7 +136,7 @@ export default function FingpayAepsOnboardingModal({ open, status, authServiceTy
   };
   const authDone = authServiceType === 'AP' ? status?.isAadhaarPayAuthDoneToday : status?.isDailyAuthDoneToday;
   const currentStep = step === 'ready' && !authDone ? 'twofa' : step;
-  const dismissError = () => { setError(''); setErrorNextStep(null); };
+  const dismissError = () => { setError(''); setErrorNextStep(null); setProviderDiagnostic(null); };
   const panBlocked = /pan\s+is\s+blocked|blocked\s+pan/i.test(error);
   const continueToErrorStep = () => {
     if (errorNextStep) setStep(errorNextStep);
@@ -190,6 +192,7 @@ export default function FingpayAepsOnboardingModal({ open, status, authServiceTy
           <div><h3 id="fingpay-error-title" className="text-lg font-semibold">{panBlocked ? 'PAN verification blocked' : 'Fingpay request needs attention'}</h3><p id="fingpay-error-message" className="mt-2 text-sm text-muted-foreground">{error}</p></div>
           <button onClick={dismissError} className="shrink-0 rounded-lg p-2" aria-label="Close error"><X size={18} /></button>
         </div>
+        {providerDiagnostic && <div className="mb-4 rounded-xl border bg-muted/40 p-3 text-xs text-muted-foreground"><p className="font-semibold text-foreground">Provider response details</p><p className="mt-1">HTTP {providerDiagnostic.httpStatus}{providerDiagnostic.error ? ` · ${providerDiagnostic.error}` : ''}</p>{providerDiagnostic.path && <p className="mt-1 break-all">Endpoint: {providerDiagnostic.path}</p>}{providerDiagnostic.timestamp && <p className="mt-1">Provider timestamp: {providerDiagnostic.timestamp}</p>}</div>}
         {errorNextStep ? <button disabled={busy} onClick={continueToErrorStep} className="btn-primary w-full rounded-xl px-4 py-3 font-semibold">Continue to {errorNextStep === 'register' ? 'merchant registration' : errorNextStep === 'ekyc' ? 'merchant eKYC' : 'daily Fingpay login'}</button> : panBlocked ? <Link to="/support" onClick={onClose} className="btn-primary block w-full rounded-xl px-4 py-3 text-center font-semibold">Contact support</Link> : <button onClick={dismissError} className="btn-primary w-full rounded-xl px-4 py-3 font-semibold">Okay</button>}
         {errorNextStep && <button onClick={dismissError} className="mt-2 w-full rounded-xl border px-4 py-3 font-semibold">Close</button>}
       </div>
