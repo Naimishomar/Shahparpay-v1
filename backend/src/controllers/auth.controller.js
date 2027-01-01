@@ -16,6 +16,7 @@ import { parseDisabledServices } from '../utils/services.js';
 import { logActivity } from '../utils/activity.js';
 import { sendEmailOTP } from '../utils/email.js';
 import { normalizeIndianMobile, sendWhatsAppOtp, verifyWhatsAppOtp } from '../utils/openwaOtp.js';
+import { loggableResponse } from '../utils/integrationLogger.js';
 import {
   onboardMerchant,
   sendAadhaarOtp,
@@ -163,8 +164,18 @@ export const sendLoginOtp = async (req, res) => {
     if (!sent) return res.status(502).json({ success: false, message: 'Email OTP could not be sent. Please try again.' });
     return res.status(200).json({ success: true, channel: 'email', message: `OTP sent to ${target.user.email}.` });
   } catch (error) {
-    console.error('Send login OTP error:', error.message);
-    return res.status(502).json({ success: false, message: 'OTP could not be sent. Please try again.' });
+    const providerStatus = Number(error?.response?.status) || null;
+    const providerBody = error?.response?.data;
+    const providerMessage = providerBody?.error || providerBody?.message || null;
+    console.error('Send login OTP error:', JSON.stringify({
+      providerStatus,
+      providerMessage,
+      providerResponse: loggableResponse(providerBody),
+    }));
+    const message = providerStatus
+      ? `WhatsApp OTP service returned HTTP ${providerStatus}${providerMessage ? `: ${providerMessage}` : '.'}`
+      : 'OTP could not be sent. Please try again.';
+    return res.status(502).json({ success: false, message });
   }
 };
 
@@ -659,8 +670,18 @@ export const sendSignupMobileOtp = async (req, res) => {
     if (!sent) return res.status(502).json({ success: false, message: 'WhatsApp OTP could not be sent. Please try again.' });
     return res.status(200).json({ success: true, message: 'OTP sent to your WhatsApp number.' });
   } catch (error) {
-    console.error('Send signup mobile OTP error:', error.message);
-    return res.status(502).json({ success: false, message: 'WhatsApp OTP could not be sent. Please try again.' });
+    const providerStatus = Number(error?.response?.status) || null;
+    const providerBody = error?.response?.data;
+    const providerMessage = providerBody?.error || providerBody?.message || null;
+    console.error('Send signup mobile OTP error:', JSON.stringify({
+      providerStatus,
+      providerMessage,
+      providerResponse: loggableResponse(providerBody),
+    }));
+    const message = providerStatus
+      ? `WhatsApp OTP service returned HTTP ${providerStatus}${providerMessage ? `: ${providerMessage}` : '.'}`
+      : 'WhatsApp OTP could not be sent. Please try again.';
+    return res.status(502).json({ success: false, message });
   }
 };
 

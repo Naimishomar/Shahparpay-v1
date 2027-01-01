@@ -51,15 +51,24 @@ const Signup: React.FC = () => {
     const navigate = useNavigate();
 
     const post = async (path: string, body: unknown) => {
+        let res: Response;
         try {
-            const res = await fetch(`${API}/api/auth/${path}`, {
+            res = await fetch(`${API}/api/auth/${path}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(body),
             });
-            return await res.json();
         } catch {
             return { success: false, message: 'Could not reach the server. Check your connection and try again.' };
+        }
+        try {
+            const data = await res.json();
+            if (!res.ok && data?.success !== false) {
+                return { success: false, message: data?.message || `Request failed (HTTP ${res.status}).` };
+            }
+            return data;
+        } catch {
+            return { success: false, message: `Server returned HTTP ${res.status} without a readable response.` };
         }
     };
 
