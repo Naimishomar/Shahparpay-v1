@@ -17,7 +17,7 @@ export const DEVICE_LABELS: Record<DeviceBrand, string> = {
 // so we probe the whole 11100–11120 block.
 const RD_PORTS = Array.from({ length: 21 }, (_, i) => 11100 + i);
 const RD_HOSTS = ['127.0.0.1', 'localhost'];
-const RD_PROBE_TIMEOUT_MS = 900;
+const RD_PROBE_TIMEOUT_MS = 1800;
 
 // Preferred probe order per brand. When the user selects a specific scanner
 // brand we probe its known ports first so the capture always reaches the
@@ -56,28 +56,23 @@ export const discoverRdServiceUrl = async (
     ...RD_PORTS.filter((p) => !preferred.includes(p)),
   ];
 
-  // Mantra's Windows RD Service normally exposes HTTP on 11100. Probe all
-  // candidates concurrently: a sequential scan can take 20–40 seconds and
-  // makes a healthy local service look unavailable to the retailer.
-  const candidates = [
-    ...orderedPorts.flatMap((port) =>
-      RD_HOSTS.map((host) => `http://${host}:${port}`)
-    ),
-    ...orderedPorts.flatMap((port) =>
-      RD_HOSTS.map((host) => `https://${host}:${port}`)
-    ),
-  ];
-
+  // Mantra's Windows RD Service normally exposes HTTP on 11100. Probe the
+  // selected brand's usual ports first, then scan the remaining range only if
+  // needed so a healthy service is found quickly without a large burst of
+  // loopback requests.
   const probe = async (baseUrl: string): Promise<string | null> => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), RD_PROBE_TIMEOUT_MS);
     try {
-      const response = await fetch(`${baseUrl}/rd/info`, {
+      const requestOptions: RequestInit & { targetAddressSpace: 'loopback' } = {
         method: 'RDSERVICE',
         headers: { Accept: 'text/xml' },
+        mode: 'cors',
+        targetAddressSpace: 'loopback',
         cache: 'no-store',
         signal: controller.signal,
-      });
+      };
+      const response = await fetch(`${baseUrl}/rd/info`, requestOptions);
       if (!response.ok) return null;
       const text = await response.text();
       // Accept both the strict UIDAI readiness marker and vendors that omit
@@ -94,8 +89,25 @@ export const discoverRdServiceUrl = async (
     }
   };
 
-  const results = await Promise.all(candidates.map(probe));
-  return results.find((url): url is string => Boolean(url)) ?? null;
+  const candidatesFor = (ports: number[]) => [
+    ...ports.flatMap((port) => RD_HOSTS.map((host) => `http://${host}:${port}`)),
+    ...ports.flatMap((port) => RD_HOSTS.map((host) => `https://${host}:${port}`)),
+  ];
+  const preferredResults = await Promise.all(candidatesFor(preferred).map(probe));
+  const preferredMatch = preferredResults.find((url): url is string => Boolean(url));
+  if (preferredMatch) return preferredMatch;
+  const fallbackPorts = orderedPorts.filter((port) => !preferred.includes(port));
+  const fallbackResults = await Promise.all(candidatesFor(fallbackPorts).map(probe));
+  return fallbackResults.find((url): url is string => Boolean(url)) ?? null;
+};
+
+const loopbackPermissionDenied = async () => {
+  try {
+    const permission = await navigator.permissions.query({ name: 'loopback-network' } as unknown as PermissionDescriptor);
+    return permission.state === 'denied';
+  } catch {
+    return false;
+  }
 };
 
 /**
@@ -128,19 +140,25 @@ export const captureBiometric = async (
   const activeUrl = await discoverRdServiceUrl(options.device);
   const deviceLabel = options.device ? DEVICE_LABELS[options.device] : 'biometric device';
   if (!activeUrl) {
+    if (await loopbackPermissionDenied()) {
+      throw new Error('Chrome is blocking Shahparpay from reaching the local fingerprint service. Open the site controls beside the address bar, allow Loopback network access, reload Shahparpay, and scan again.');
+    }
     throw new Error(
-      `${deviceLabel} RD Service could not be reached from this browser. Start the RD Service, connect the scanner, allow browser access to localhost, and retry. If this portal is HTTPS, use the approved RD Service certificate or the provider-supported browser setup.`
+      `${deviceLabel} RD Service could not be reached from this browser. Keep the RD Service running, then allow Shahparpay to access Loopback network in Chrome site settings and retry. If Chrome shows a local certificate warning, use the vendor-approved RD Service certificate setup.`
     );
   }
 
   let capturedData: string;
   try {
-    const captureResponse = await fetch(`${activeUrl}/rd/capture`, {
+    const requestOptions: RequestInit & { targetAddressSpace: 'loopback' } = {
       method: 'CAPTURE',
       body: buildCaptureXml(options),
       headers: { 'Content-Type': 'text/xml', Accept: 'text/xml' },
+      mode: 'cors',
+      targetAddressSpace: 'loopback',
       cache: 'no-store',
-    });
+    };
+    const captureResponse = await fetch(`${activeUrl}/rd/capture`, requestOptions);
     capturedData = await captureResponse.text();
   } catch {
     throw new Error(

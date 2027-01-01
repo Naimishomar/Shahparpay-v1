@@ -1,6 +1,6 @@
 import axios from 'axios';
 import crypto from 'crypto';
-import { logIntegration, logIntegrationError } from './integrationLogger.js';
+import { logIntegration, logIntegrationError, loggableResponse } from './integrationLogger.js';
 
 const getConfig = () => {
   const secretKey = process.env.FINGPAY_SECRET_KEY;
@@ -92,6 +92,7 @@ export const fingpayPost = async (path, payload, { timeout = 60000, encrypt = tr
       providerStatus: response.data?.apiStatusCode ?? response.data?.responseCode ?? response.data?.statusCode,
       durationMs: Date.now() - startedAt,
       providerMessage: response.data?.apiStatusMessage ?? response.data?.responseMessage ?? response.data?.data?.apiStatusMessage ?? response.data?.data?.responseMessage ?? response.data?.data?.remarks ?? response.data?.data?.message ?? response.data?.message ?? null,
+      response: loggableResponse(response.data),
     });
     return response.data;
   } catch (error) {
@@ -116,6 +117,7 @@ export const fingpayGet = async (path, { timeout = 30000, headers: extraHeaders 
       providerStatus: response.data?.apiStatusCode ?? response.data?.responseCode,
       durationMs: Date.now() - startedAt,
       providerMessage: response.data?.apiStatusMessage ?? response.data?.responseMessage ?? null,
+      response: loggableResponse(response.data),
     });
     return response.data;
   } catch (error) {
@@ -156,6 +158,7 @@ export const fingpayThreeWayRecon = async (transactions) => {
       providerStatus: response.data?.apiStatusCode ?? response.data?.responseCode,
       durationMs: Date.now() - startedAt,
       providerMessage: response.data?.apiStatusMessage ?? response.data?.responseMessage ?? null,
+      response: loggableResponse(response.data),
     });
     return response.data;
   } catch (error) {
@@ -172,6 +175,7 @@ export const fingpayUpiThreeWayRecon = async (transaction) => {
   const timestamp = fingpayTimestamp();
   const url = process.env.FINGPAY_UPICW_THREEWAY_URL ||
     'https://fpservices.tapits.in/fpcollectservice/api/threeway/v1/partner/upicw';
+  const startedAt = Date.now();
   const response = await axios.post(url, body, {
     headers: {
       'Content-Type': 'application/json', txnDate: timestamp,
@@ -183,7 +187,8 @@ export const fingpayUpiThreeWayRecon = async (transaction) => {
   logIntegration('provider_response', {
     provider: 'fingpay', method: 'POST', path: 'upicw/threeway', httpStatus: response.status,
     providerStatus: response.data?.statusCode ?? response.data?.responseCode,
-    durationMs: null, providerMessage: response.data?.message ?? null,
+    durationMs: Date.now() - startedAt, providerMessage: response.data?.message ?? null,
+    response: loggableResponse(response.data),
   });
   return response.data;
 };

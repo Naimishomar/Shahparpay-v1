@@ -32,7 +32,17 @@ const RESPONSE_LOG_CHARS = 2000;
  */
 export const loggableResponse = (data) => {
   if (data === undefined || data === null || data === '') return null;
-  const safe = redact(data);
+  let normalized = data;
+  if (typeof data === 'string') {
+    try {
+      normalized = JSON.parse(data);
+    } catch {
+      normalized = data
+        .replace(/(<(?:Data|Skey|Hmac|Piddata|PidData|Aadhaar|Aadhar|Uid|UID)\b[^>]*>)[\s\S]*?(<\/(?:Data|Skey|Hmac|Piddata|PidData|Aadhaar|Aadhar|Uid|UID)>)/gi, '$1[REDACTED]$2')
+        .replace(/((?:aadhaarNumber|aadharNumber|aadhaar|aadhar|mobileNumber|phoneNumber|accountNumber|merchantPin|password|otp)\s*[:=]\s*["']?)[^,\s}"']+/gi, '$1[REDACTED]');
+    }
+  }
+  const safe = redact(normalized);
   const text = typeof safe === 'string' ? safe : JSON.stringify(safe);
   if (text.length <= RESPONSE_LOG_CHARS) return safe;
   return { truncated: true, chars: text.length, preview: text.slice(0, RESPONSE_LOG_CHARS) };
@@ -48,7 +58,7 @@ export const logIntegrationError = (event, error, fields = {}) => {
     error: {
       message: error?.message || String(error),
       code: error?.code || null,
-      providerResponse: redact(error?.response?.data || null),
+      providerResponse: loggableResponse(error?.response?.data || null),
     },
   });
 };
