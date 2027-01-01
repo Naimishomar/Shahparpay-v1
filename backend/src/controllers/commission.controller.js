@@ -32,23 +32,27 @@ import { ACCOUNT_VERIFICATION_CHARGE } from './dmt.controller.js';
 // the ones a retailer would really be credited.
 const AEPS_WITHDRAWAL_SLABS = [
   { label: 'Below ₹300', sample: 200 },
-  { label: '₹300 – ₹1,000', sample: 1000 },
-  { label: '₹1,001 – ₹3,000', sample: 3000 },
-  { label: '₹3,001 – ₹8,000', sample: 5000 },
-  { label: '₹8,001 – ₹10,000', sample: 10000 },
+  { label: '₹300 – ₹3,000', sample: 2000 },
+  { label: '₹3,001 – ₹10,000', sample: 5000 },
 ];
 
-// No retailer commission on deposits: one row says so.
-const AEPS_DEPOSIT_SLABS = [{ label: 'All amounts', sample: 5000 }];
+const AEPS_DEPOSIT_SLABS = [
+  { label: 'Below ₹300', sample: 200 },
+  { label: '₹300 – ₹3,000', sample: 2000 },
+  { label: '₹3,001 – ₹10,000', sample: 5000 },
+];
 
 const MATM_SLABS = [
   { label: 'Below ₹300', sample: 200 },
-  { label: '₹300 – ₹2,999', sample: 2000 },
-  { label: '₹3,000 – ₹10,000', sample: 5000 },
+  { label: '₹300 – ₹3,000', sample: 2000 },
+  { label: '₹3,001 – ₹10,000', sample: 5000 },
 ];
 
-// No retailer commission on UPI cash withdrawal: one row says so.
-const UPI_CW_SLABS = [{ label: '₹500 – ₹5,000', sample: 5000 }];
+const UPI_CW_SLABS = [
+  { label: '₹100 – ₹299', sample: 200 },
+  { label: '₹300 – ₹3,000', sample: 2000 },
+  { label: '₹3,001 – ₹10,000', sample: 5000 },
+];
 
 // Probed at the top of each DMT charge slab.
 const DMT_SLABS = [
@@ -91,8 +95,8 @@ export const getPublicCommissionRates = async (req, res) => {
 
     const withdrawal = AEPS_WITHDRAWAL_SLABS.map(({ label, sample }) => ({
       label,
-      // 0.35% inside the first paid slab, flat rupees above it. Reported as the
-      // amount earned on the sample so the retailer sees a real figure.
+      // Report the amount earned on the sample so the retailer sees the real
+      // commission for each amount slab.
       sample,
       earns: getAepsWithdrawalCommission(sample),
     }));
@@ -147,16 +151,16 @@ export const getPublicCommissionRates = async (req, res) => {
         paysprint: {
           aepsWithdrawal: [
             { label: 'Below ₹300', sample: 200, earns: 0 },
-            { label: '₹300–₹2,999', sample: 2000, earns: getPaysprintAepsWithdrawalCommission(2000) },
-            { label: '₹3,000–₹10,000', sample: 5000, earns: getPaysprintAepsWithdrawalCommission(5000) },
+            { label: '₹300–₹3,000', sample: 2000, earns: getPaysprintAepsWithdrawalCommission(2000) },
+            { label: '₹3,001–₹10,000', sample: 5000, earns: getPaysprintAepsWithdrawalCommission(5000) },
           ],
           deposit: [
-            { label: '₹300–₹2,999', sample: 2000, earns: getPaysprintAepsDepositCommission(2000) },
-            { label: '₹3,000–₹10,000', sample: 5000, earns: getPaysprintAepsDepositCommission(5000) },
+            { label: '₹300–₹3,000', sample: 2000, earns: getPaysprintAepsDepositCommission(2000) },
+            { label: '₹3,001–₹10,000', sample: 5000, earns: getPaysprintAepsDepositCommission(5000) },
           ],
           matm: [
-            { label: '₹300–₹2,999', sample: 2000, earns: getPaysprintMatmCommission(2000) },
-            { label: '₹3,000–₹10,000', sample: 5000, earns: getPaysprintMatmCommission(5000) },
+            { label: '₹300–₹3,000', sample: 2000, earns: getPaysprintMatmCommission(2000) },
+            { label: '₹3,001–₹10,000', sample: 5000, earns: getPaysprintMatmCommission(5000) },
           ],
           payoutFee: 10,
           leads: Object.values(PAYSPRINT_LEAD_RATES),

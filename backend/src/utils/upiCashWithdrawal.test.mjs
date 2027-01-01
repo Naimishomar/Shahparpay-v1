@@ -5,8 +5,8 @@ import { upiCwOutcome, answerIsFor } from './upiCashWithdrawal.js';
 import { getWalletDeltas, getWalletLabel } from '../controllers/walletLedger.controller.js';
 import { getUpiCashWithdrawalCommission } from './wallet.util.js';
 
-// No retailer commission on UPI cash withdrawal.
-assert.deepEqual([500, 3000, 5000].map(getUpiCashWithdrawalCommission), [0, 0, 0]);
+// UPI cash withdrawal commission is zero below ₹300, then 0.30% / flat ₹11.
+assert.deepEqual([100, 299, 300, 2000, 3000, 3001, 10000].map(getUpiCashWithdrawalCommission), [0, 0, 0.9, 6, 9, 11, 11]);
 
 assert.equal(upiCwOutcome({ status: true, data: { txnStatus: 'SUCCESS' } }), 'SUCCESS');
 assert.equal(upiCwOutcome({ status: true, data: { txnStatus: 'Failed' } }), 'FAILED');

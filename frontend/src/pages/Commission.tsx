@@ -157,13 +157,13 @@ const Commission: React.FC = () => {
                                 <Card
                                     icon={Banknote}
                                     title="AEPS cash deposit"
-                                    note="No commission on AEPS cash deposits."
+                                    note="Per successful deposit."
                                 >
                                     {rates.aeps.deposit.map((slab) => (
                                         <RateRow
                                             key={slab.label}
                                             left={slab.label}
-                                            right={slab.earns ? rupees(slab.earns) : 'No commission'}
+                                            right={slab.earns ? `${rupees(slab.earns)} on ${rupees(slab.sample)}` : 'No commission'}
                                             muted={!slab.earns}
                                         />
                                     ))}
@@ -187,13 +187,13 @@ const Commission: React.FC = () => {
                                 <Card
                                     icon={Banknote}
                                     title="UPI cash withdrawal"
-                                    note="No commission on UPI cash withdrawals, ₹500 to ₹5,000."
+                                    note="Minimum withdrawal ₹100. No commission from ₹100 to ₹299."
                                 >
                                     {(rates.upiCashWithdrawal ?? []).map((slab) => (
                                         <RateRow
                                             key={slab.label}
                                             left={slab.label}
-                                            right={slab.earns ? rupees(slab.earns) : 'No commission'}
+                                            right={slab.earns ? `${rupees(slab.earns)} on ${rupees(slab.sample)}` : 'No commission'}
                                             muted={!slab.earns}
                                         />
                                     ))}

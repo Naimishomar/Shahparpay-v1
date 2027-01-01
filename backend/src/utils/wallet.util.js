@@ -31,62 +31,69 @@ export const formatAmount = (amount) => {
 /**
  * AEPS cash-withdrawal retailer commission.
  *   below ₹300     → ₹0
- *   ₹300–₹1,000    → 0.30%
- *   ₹1,001–₹3,000  → 0.39%
- *   ₹3,001–₹8,000  → flat ₹11
- *   ₹8,001–₹10,000 → flat ₹12
+ *   ₹300–₹3,000    → 0.40%
+ *   ₹3,001–₹10,000 → flat ₹12
  */
 export const getAepsWithdrawalCommission = (amount) => {
   const amt = Number(amount) || 0;
   if (amt < 300) return 0;
-  if (amt <= 1000) return formatAmount(amt * 0.003);
-  if (amt <= 3000) return formatAmount(amt * 0.0039);
-  if (amt <= 8000) return 11;
-  return 12;
+  if (amt <= 3000) return formatAmount(amt * 0.004);
+  if (amt <= 10000) return 12;
+  return 0;
 };
 
 // PaySprint retailer schedule from the Shahparpay Paysprint rate card.
 export const getPaysprintAepsWithdrawalCommission = (amount) => {
   const amt = Number(amount) || 0;
   if (amt < 300) return 0;
-  if (amt < 3000) return formatAmount(amt * 0.004);
+  if (amt <= 3000) return formatAmount(amt * 0.004);
   return amt <= 10000 ? 12 : 0;
 };
 
 export const getPaysprintAepsDepositCommission = (amount) => {
   const amt = Number(amount) || 0;
   if (amt < 300) return 0;
-  if (amt < 3000) return formatAmount(amt * 0.0025);
-  return amt <= 10000 ? 8 : 0;
+  if (amt <= 3000) return formatAmount(amt * 0.003);
+  return amt <= 10000 ? 11 : 0;
 };
 
 export const getPaysprintMatmCommission = (amount) => {
   const amt = Number(amount) || 0;
   if (amt < 300) return 0;
-  if (amt < 3000) return formatAmount(amt * 0.0035);
-  return amt <= 10000 ? 10.5 : 0;
+  if (amt <= 3000) return formatAmount(amt * 0.004);
+  return amt <= 10000 ? 12 : 0;
 };
 
-/** UPI cash withdrawal is accepted from ₹500 to ₹5,000 (rate card slabs). */
-export const UPI_CW_LIMITS = { min: 500, max: 5000 };
+/** UPI cash withdrawal: ₹100 minimum; commission starts at ₹300. */
+export const UPI_CW_LIMITS = { min: 100, max: 10000 };
 
-/** UPI cash withdrawal pays the retailer no commission. */
-export const getUpiCashWithdrawalCommission = () => 0;
+/** UPI cash withdrawal commission follows the shared ₹300 / ₹3,001 slabs. */
+export const getUpiCashWithdrawalCommission = (amount) => {
+  const amt = Number(amount) || 0;
+  if (amt < 300 || amt > 10000) return 0;
+  if (amt <= 3000) return formatAmount(amt * 0.003);
+  return 11;
+};
 
-/** AEPS cash deposit pays the retailer no commission. */
-export const getAepsDepositCommission = () => 0;
+/** AEPS cash deposit retailer commission. */
+export const getAepsDepositCommission = (amount) => {
+  const amt = Number(amount) || 0;
+  if (amt < 300) return 0;
+  if (amt <= 3000) return formatAmount(amt * 0.003);
+  return amt <= 10000 ? 11 : 0;
+};
 
 /**
  * Micro ATM cash-withdrawal retailer commission.
  *   below ₹300     → ₹0
- *   ₹300–₹2,999    → 0.25%
- *   ₹3,000–₹10,000 → flat ₹10
+ *   ₹300–₹3,000    → 0.40%
+ *   ₹3,001–₹10,000 → flat ₹12
  */
 export const getMatmCommission = (amount) => {
   const amt = Number(amount) || 0;
   if (amt < 300) return 0;
-  if (amt < 3000) return formatAmount(amt * 0.0025);
-  return 10;
+  if (amt <= 3000) return formatAmount(amt * 0.004);
+  return amt <= 10000 ? 12 : 0;
 };
 
 /**

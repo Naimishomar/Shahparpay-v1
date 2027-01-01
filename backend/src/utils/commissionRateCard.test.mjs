@@ -10,6 +10,7 @@ import {
   getMatmCommission,
   getDistributorCommission,
   getApiCommission,
+  PAY_DISTRIBUTORS,
   getBbpsCommission,
   getBbpsCharge,
   getDmtCharge,
@@ -18,39 +19,45 @@ import {
 const round2 = (n) => Math.round(n * 100) / 100;
 const admin = (type, retailer, amount) =>
   round2(
-    getApiCommission(type, amount) - retailer(amount) - getDistributorCommission(type, amount)
+    getApiCommission(type, amount) - retailer(amount) - (PAY_DISTRIBUTORS ? getDistributorCommission(type, amount) : 0)
   );
 
-// AEPS withdrawal: 0.45% = 0.05 admin + 0.10 partner + 0.30 merchant; ₹13.5 = 2 + 0.5 + 11
-// (₹3,000–₹8,000) or 1 + 0.5 + 12 (₹8,001+).
+// AEPS withdrawal: 0.40% through ₹3,000, then flat ₹12 through ₹10,000.
 assert.strictEqual(getAepsWithdrawalCommission(299), 0);
-assert.strictEqual(getAepsWithdrawalCommission(1000), 3);
-assert.strictEqual(getAepsWithdrawalCommission(2000), 7.8);
-assert.strictEqual(getAepsWithdrawalCommission(3000), 11.7);
-assert.strictEqual(getAepsWithdrawalCommission(3001), 11);
-assert.strictEqual(getAepsWithdrawalCommission(8000), 11);
-assert.strictEqual(getAepsWithdrawalCommission(8001), 12);
+assert.strictEqual(getAepsWithdrawalCommission(300), 1.2);
+assert.strictEqual(getAepsWithdrawalCommission(1000), 4);
+assert.strictEqual(getAepsWithdrawalCommission(2000), 8);
+assert.strictEqual(getAepsWithdrawalCommission(3000), 12);
+assert.strictEqual(getAepsWithdrawalCommission(3001), 12);
+assert.strictEqual(getAepsWithdrawalCommission(10000), 12);
+assert.strictEqual(getAepsWithdrawalCommission(10001), 0);
 assert.strictEqual(getDistributorCommission('AEPS_WITHDRAWAL', 2000), 2);
 assert.strictEqual(getDistributorCommission('AEPS_WITHDRAWAL', 5000), 0.5);
-assert.strictEqual(admin('AEPS_WITHDRAWAL', getAepsWithdrawalCommission, 5000), 2);
-assert.strictEqual(admin('AEPS_WITHDRAWAL', getAepsWithdrawalCommission, 10000), 1);
+assert.strictEqual(admin('AEPS_WITHDRAWAL', getAepsWithdrawalCommission, 5000), 1.5);
+assert.strictEqual(admin('AEPS_WITHDRAWAL', getAepsWithdrawalCommission, 10000), 1.5);
 
-// AEPS deposit: nothing to the merchant, ₹0.25 / ₹0.50 partner.
-assert.strictEqual(getAepsDepositCommission(1000), 0);
-assert.strictEqual(getAepsDepositCommission(5000), 0);
+// AEPS cash deposit: 0.30% through ₹3,000, then flat ₹11 through ₹10,000.
+assert.strictEqual(getAepsDepositCommission(299), 0);
+assert.strictEqual(getAepsDepositCommission(300), 0.9);
+assert.strictEqual(getAepsDepositCommission(1000), 3);
+assert.strictEqual(getAepsDepositCommission(3000), 9);
+assert.strictEqual(getAepsDepositCommission(3001), 11);
+assert.strictEqual(getAepsDepositCommission(10000), 11);
+assert.strictEqual(getAepsDepositCommission(10001), 0);
 assert.strictEqual(getDistributorCommission('AEPS_DEPOSIT', 1000), 0.25);
-assert.strictEqual(admin('AEPS_DEPOSIT', getAepsDepositCommission, 1000), 3.95);
-assert.strictEqual(admin('AEPS_DEPOSIT', getAepsDepositCommission, 5000), 12.25);
+assert.strictEqual(admin('AEPS_DEPOSIT', getAepsDepositCommission, 1000), 1.2);
+assert.strictEqual(admin('AEPS_DEPOSIT', getAepsDepositCommission, 5000), 1.75);
 
-// Micro ATM: ₹13.5 = 3 admin + 0.5 partner + 10 merchant; 0.25% merchant below ₹3,000.
+// Micro ATM follows the requested AEPS cash-withdrawal retailer schedule.
 assert.strictEqual(getMatmCommission(299), 0);
-assert.strictEqual(getMatmCommission(400), 1);
-assert.strictEqual(getMatmCommission(1000), 2.5);
-assert.strictEqual(getMatmCommission(3000), 10);
-assert.strictEqual(getMatmCommission(5000), 10);
-assert.strictEqual(admin('MATM', getMatmCommission, 5000), 3);
-assert.strictEqual(admin('MATM', getMatmCommission, 400), 0.8);
-assert.strictEqual(admin('MATM', getMatmCommission, 1000), 1);
+assert.strictEqual(getMatmCommission(400), 1.6);
+assert.strictEqual(getMatmCommission(1000), 4);
+assert.strictEqual(getMatmCommission(3000), 12);
+assert.strictEqual(getMatmCommission(3001), 12);
+assert.strictEqual(getMatmCommission(10000), 12);
+assert.strictEqual(admin('MATM', getMatmCommission, 5000), 1.5);
+assert.strictEqual(admin('MATM', getMatmCommission, 400), 0.2);
+assert.strictEqual(admin('MATM', getMatmCommission, 1000), 0.5);
 
 // Recharge partner is a flat ₹0.20; BBPS partner ₹0.25 except FASTag and credit card.
 assert.strictEqual(getDistributorCommission('RECHARGE', 500), 0.2);

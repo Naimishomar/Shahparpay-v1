@@ -3,6 +3,7 @@ import Retailer from '../models/users/retailer.model.js';
 import Transaction from '../models/transaction.model.js';
 import { fingpayConfig, fingpayPost, fingpaySucceeded, fingpayMessage, fingpayUpiThreeWayRecon } from '../utils/fingpay.util.js';
 import { creditTradeInflow } from '../utils/upiCashWithdrawal.js';
+import { getUpiCashWithdrawalCommission } from '../utils/wallet.util.js';
 
 const ownMerchant = async (req) => Retailer.findById(req.user.id)
   .select('+fingpayAeps.merchantLoginId +fingpayAeps.merchantLoginPin');
@@ -20,8 +21,8 @@ export const initiateFingpayUpiCashWithdrawal = async (req, res) => {
     const mobile = digits(req.body?.customerMobile);
     const latitude = Number(req.body?.latitude);
     const longitude = Number(req.body?.longitude);
-    if (!Number.isInteger(amount) || amount < 100 || amount > 5000 || amount % 100) {
-      return res.status(400).json({ success: false, message: 'Enter an amount from ₹100 to ₹5,000 in multiples of ₹100.' });
+    if (!Number.isInteger(amount) || amount < 100 || amount > 10000 || amount % 100) {
+      return res.status(400).json({ success: false, message: 'Enter an amount from ₹100 to ₹10,000 in multiples of ₹100.' });
     }
     if (!/^[6-9]\d{9}$/.test(mobile) || !Number.isFinite(latitude) || !Number.isFinite(longitude)) {
       return res.status(400).json({ success: false, message: 'Customer mobile and current location are required.' });
@@ -78,7 +79,7 @@ export const checkFingpayUpiCashWithdrawal = async (req, res) => {
       if (accepted) {
         await creditTradeInflow({ transactionId: txn._id, userId: txn.userId, amount: txn.amount,
           providerRef: data.bankRrn || data.bankRRN || txn.metadata.fingpayTxnId,
-          message: data.responseMessage || data.message, retailerGross: 0 });
+          message: data.responseMessage || data.message, retailerGross: getUpiCashWithdrawalCommission(txn.amount) });
         await Transaction.updateOne({ _id: txn._id }, { $set: { 'metadata.needsReconciliation': false,
           'metadata.bankRRN': data.bankRrn || data.bankRRN || null, 'metadata.payerName': data.payerName || null } });
       }

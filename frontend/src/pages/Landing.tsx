@@ -507,7 +507,7 @@ const FAQ_DATA = {
         },
         {
             q: 'Do I need a scanner for UPI cash withdrawal?',
-            a: 'No. You generate a QR for the amount, the customer pays it from any UPI app on their phone, and you hand over the cash once it shows as paid. It works from ₹500 to ₹5,000.',
+            a: 'No. You generate a QR for the amount, the customer pays it from any UPI app on their phone, and you hand over the cash once it shows as paid. It works from ₹100 to ₹10,000.',
         },
         {
             q: 'What do I need for Micro ATM?',
@@ -596,7 +596,7 @@ const Landing: React.FC = () => {
                         <Tile
                             className="lg:col-span-7"
                             title="UPI cash withdrawal"
-                            text="No scanner, no card. Show a QR for the amount, the customer pays from any UPI app, you hand over the cash. ₹500 to ₹5,000."
+                            text="No scanner, no card. Show a QR for the amount, the customer pays from any UPI app, you hand over the cash. ₹100 to ₹10,000."
                         >
                             <UpiShot />
                         </Tile>

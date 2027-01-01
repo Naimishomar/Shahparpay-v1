@@ -59,8 +59,7 @@ for (const slab of data.matm) {
   );
 }
 
-// The no-commission floors must stay visible rather than quietly disappear: a
-// retailer who does not know about them reads every small withdrawal as a loss.
+// The no-commission floors must stay visible rather than quietly disappear.
 assert.strictEqual(data.aeps.withdrawal[0].earns, 0, 'the sub-₹300 floor must be shown as ₹0');
 
 // TDS is netted off AEPS commission before it reaches the wallet, so the page
@@ -113,9 +112,9 @@ assert.ok(
 assert.ok(!data.onRequest.includes('Domestic Money Transfer (DMT)'));
 assert.ok(data.onRequest.length > 0);
 
-// UPI cash withdrawal and AEPS deposit pay the retailer nothing; one row each says so.
-assert.deepStrictEqual(data.upiCashWithdrawal.map((s) => s.earns), [0]);
-assert.deepStrictEqual(data.aeps.deposit.map((s) => s.earns), [0]);
+// UPI cash withdrawal has no commission below ₹300, then follows its slabs.
+assert.deepStrictEqual(data.upiCashWithdrawal.map((s) => s.earns), [0, 6, 11]);
+assert.deepStrictEqual(data.aeps.deposit.map((s) => s.earns), [0, 6, 11]);
 for (const slab of data.upiCashWithdrawal) {
   assert.strictEqual(slab.earns, getUpiCashWithdrawalCommission(slab.sample), `UPI CW slab "${slab.label}" is out of step`);
 }

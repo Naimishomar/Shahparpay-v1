@@ -17,10 +17,10 @@ const SILVER_TILE = 'icon-chip';
 const INPUT = 'w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm text-foreground shadow-sm outline-none transition focus:border-zinc-400 focus:ring-4 focus:ring-zinc-400/15 dark:focus:border-zinc-500';
 const POLL_MS = 4000;
 // Rate card range; the backend refuses anything outside it.
-const MIN = 500;
-const MAX = 5000;
+const MIN = 100;
+const MAX = 10000;
 // One tap for the usual amounts, all inside the rate card range.
-const QUICK = [500, 1000, 2000, 3000, 5000];
+const QUICK = [100, 300, 500, 1000, 2000, 3000, 5000, 10000];
 const STEPS = [
     { icon: QrCode, title: 'Generate the QR', text: 'Enter the amount and the customer’s mobile.' },
     { icon: ScanLine, title: 'Customer scans and pays', text: 'From any UPI app: PhonePe, GPay, Paytm, BHIM.' },
