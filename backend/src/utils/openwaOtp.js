@@ -37,7 +37,9 @@ export const verifyWhatsAppOtp = async (phone, otp) => {
   if (!normalizedPhone || !/^\d{6,8}$/.test(String(otp ?? ''))) return false;
   try {
     const response = await request('verify-otp', { phone: normalizedPhone, otp: String(otp) });
-    return response.data?.success === true;
+    // OpenWA returns `{ ok: true, verified: true }` on success; accept the
+    // older `success: true` shape too for compatible OTP gateways.
+    return (response.data?.ok === true && response.data?.verified === true) || response.data?.success === true;
   } catch (error) {
     if (error.response) return false;
     throw error;
