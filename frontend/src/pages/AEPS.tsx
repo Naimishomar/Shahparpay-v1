@@ -141,6 +141,7 @@ const AEPS = () => {
     // Fetch Merchant Status on Load
     useEffect(() => {
         if (!merchantCode) return;
+        let active = true;
         setIsLoadingStatus(true);
         let url = isFingpay
             ? `${import.meta.env.VITE_BACKEND_URL}/api/aeps/fingpay/status`
@@ -150,7 +151,7 @@ const AEPS = () => {
         fetch(url, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } })
             .then(res => res.json())
             .then(data => {
-                if (data.success && data.data) {
+                if (active && data.success && data.data) {
                     if (isFingpay) setFingpayStatus(data.data);
                     setMerchantStatus(data.data);
                     if (!isFingpay && !selectedPipe && data.data.activePipes && data.data.activePipes.length > 0) {
@@ -158,15 +159,20 @@ const AEPS = () => {
                     }
                     // AEPS onboarding is required only when the retailer opens AEPS.
                     // Do not block the rest of the application from Layout.tsx.
-                    if (user?.role === 'retailer' && !data.data.isMerchantKycComplete) {
+                    if (isFingpay) {
+                        const needsKyc = user?.role === 'retailer' && !data.data.isMerchantKycComplete;
+                        setShowKycModal(needsKyc);
+                        setShowDailyAuthModal(!needsKyc && !data.data.isDailyAuthDoneToday);
+                    } else if (user?.role === 'retailer' && !data.data.isMerchantKycComplete) {
                         setShowKycModal(true);
                     } else if (!data.data.isDailyAuthDoneToday) {
                         setShowDailyAuthModal(true);
                     }
                 }
             })
-            .catch(err => console.error("Failed to fetch merchant status", err))
-            .finally(() => setIsLoadingStatus(false));
+            .catch(err => { if (active) console.error("Failed to fetch merchant status", err); })
+            .finally(() => { if (active) setIsLoadingStatus(false); });
+        return () => { active = false; };
     }, [merchantCode, selectedPipe, user?.role, isFingpay, statusRefresh]);
     
     // Biometric Capture State
