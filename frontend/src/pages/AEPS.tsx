@@ -132,11 +132,15 @@ const AEPS = () => {
     const [merchantStatus, setMerchantStatus] = useState({
         isMerchantKycComplete: false,
         isDailyAuthDoneToday: false,
+        isAadhaarPayAuthDoneToday: false,
         lastDailyAuthDate: null,
         activePipes: [] as string[]
     });
     const [selectedPipe, setSelectedPipe] = useState('');
     const [isLoadingStatus, setIsLoadingStatus] = useState(true);
+    const requiredDailyAuthDone = isFingpay && activeTab === 'aadhaar_pay'
+        ? merchantStatus.isAadhaarPayAuthDoneToday
+        : merchantStatus.isDailyAuthDoneToday;
 
     // Fetch Merchant Status on Load
     useEffect(() => {
@@ -441,10 +445,10 @@ const AEPS = () => {
             const config = { headers: { Authorization: `Bearer ${token}` } };
 
             if (isFingpay) {
-                if (!merchantStatus.isMerchantKycComplete || !merchantStatus.isDailyAuthDoneToday) {
-                    toast.error('Complete Fingpay merchant eKYC and today’s biometric login first.');
+                if (!merchantStatus.isMerchantKycComplete || !requiredDailyAuthDone) {
+                    toast.error(`Complete Fingpay merchant eKYC and today’s ${activeTab === 'aadhaar_pay' ? 'Aadhaar Pay' : 'AEPS'} biometric login first.`);
                     setShowKycModal(!merchantStatus.isMerchantKycComplete);
-                    setShowDailyAuthModal(merchantStatus.isMerchantKycComplete && !merchantStatus.isDailyAuthDoneToday);
+                    setShowDailyAuthModal(merchantStatus.isMerchantKycComplete && !requiredDailyAuthDone);
                     setLoading(false);
                     return;
                 }
@@ -671,10 +675,10 @@ const AEPS = () => {
                                 <Loader2 className="w-4 h-4 animate-spin" />
                                 Loading status...
                             </div>
-                        ) : merchantStatus.isDailyAuthDoneToday ? (
+                        ) : requiredDailyAuthDone ? (
                             <div className="flex items-center gap-2 self-start sm:self-auto rounded-full bg-emerald-500/10 px-4 py-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400 ring-1 ring-emerald-500/20">
                                 <ShieldCheck className="w-4 h-4" />
-                                Daily auth done
+                                {isFingpay && activeTab === 'aadhaar_pay' ? 'Aadhaar Pay auth done' : 'Daily auth done'}
                             </div>
                         ) : (
                             <button
@@ -683,14 +687,14 @@ const AEPS = () => {
                                     else setShowDailyAuthModal(true);
                                 }}
                                 className="flex items-center gap-2 self-start sm:self-auto rounded-full bg-amber-500/10 px-4 py-2 text-sm font-semibold text-amber-700 dark:text-amber-400 ring-1 ring-amber-500/30 hover:bg-amber-500/20"
-                                title="Daily 2FA Authentication Needed"
+                                title={`${isFingpay && activeTab === 'aadhaar_pay' ? 'Aadhaar Pay' : 'Daily'} 2FA Authentication Needed`}
                             >
                                 <span className="relative flex h-2 w-2">
                                     <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-500 opacity-75" />
                                     <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-500" />
                                 </span>
                                 <KeyRound size={16} />
-                                Pending Daily Auth
+                                {isFingpay && activeTab === 'aadhaar_pay' ? 'Pending Aadhaar Pay Auth' : 'Pending Daily Auth'}
                             </button>
                         )}
                     </div>
@@ -1324,6 +1328,7 @@ const AEPS = () => {
                 <FingpayAepsOnboardingModal
                     open={showDailyAuthModal}
                     status={fingpayStatus}
+                    authServiceType={activeTab === 'aadhaar_pay' ? 'AP' : 'AEPS'}
                     location={location}
                     onClose={() => setShowDailyAuthModal(false)}
                     onChanged={() => setStatusRefresh((value) => value + 1)}

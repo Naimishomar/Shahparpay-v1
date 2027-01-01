@@ -200,6 +200,7 @@ const retailerSchema = new mongoose.Schema(
       ekycProviderStatus: { type: String, default: null },
       bankKycProviderStatus: { type: String, default: null },
       twoFactorAt: { type: Date, default: null },
+      aadhaarPayTwoFactorAt: { type: Date, default: null },
       step: { type: String, default: null },
       stepAt: { type: Date, default: null },
     },

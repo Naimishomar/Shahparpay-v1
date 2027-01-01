@@ -34,7 +34,7 @@ export const initiateFingpayUpiCashWithdrawal = async (req, res) => {
     const response = await fingpayPost('/fpaepsservice/api/upicw/partner/initiate/payment', {
       bcLoginId: String(loginId),
       bcLoginPin: crypto.createHash('md5').update(String(loginPin)).digest('hex'),
-      amount: amount.toFixed(2), bcLatitude: latitude, bcLongitude: longitude,
+      amount, bcLatitude: latitude, bcLongitude: longitude,
       partnerRequestId, transactionType: 'UPICW', remarks: 'UPI Cash Withdrawal',
     }, { rsaOaepMd5: true, headers: { superMerchantId: config.superMerchantId } });
     const data = response?.data || {};

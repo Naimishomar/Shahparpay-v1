@@ -171,7 +171,7 @@ export const fingpayUpiThreeWayRecon = async (transaction) => {
   const body = JSON.stringify(transaction);
   const timestamp = fingpayTimestamp();
   const url = process.env.FINGPAY_UPICW_THREEWAY_URL ||
-    'https://fingpayap.tapits.in/fpcollectservice/api/threeway/v1/partner/upicw';
+    'https://fpservices.tapits.in/fpcollectservice/api/threeway/v1/partner/upicw';
   const response = await axios.post(url, body, {
     headers: {
       'Content-Type': 'application/json', txnDate: timestamp,

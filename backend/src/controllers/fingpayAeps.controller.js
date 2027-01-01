@@ -42,7 +42,7 @@ const setStep = async (retailer, step, fields = {}) => {
   retailer.fingpayAeps.stepAt = new Date();
   Object.assign(retailer.fingpayAeps, fields);
   retailer.isMerchantKycComplete = ['twofa', 'ready'].includes(step);
-  if (step === 'ready') retailer.fingpayAeps.twoFactorAt = new Date();
+  if (step === 'ready' && !fields.aadhaarPayTwoFactorAt) retailer.fingpayAeps.twoFactorAt = new Date();
   await retailer.save();
 };
 
@@ -59,6 +59,7 @@ const resetToOnboardingStep = async (retailer, targetStep) => {
       ekycProviderStatus: null,
       bankKycProviderStatus: null,
       twoFactorAt: null,
+      aadhaarPayTwoFactorAt: null,
     });
     return;
   }
@@ -67,6 +68,8 @@ const resetToOnboardingStep = async (retailer, targetStep) => {
     ekycOtpVerifiedAt: null,
     ekycPrimaryKeyId: null,
     ekycEncodedTxnId: null,
+    twoFactorAt: null,
+    aadhaarPayTwoFactorAt: null,
   });
 };
 
@@ -115,8 +118,8 @@ const locationOf = (body) => {
 const istDay = (date) => date
   ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(date))
   : null;
-const fingpayDailyAuthToday = (retailer) => retailer?.fingpayAeps?.step === 'ready' &&
-  istDay(retailer?.fingpayAeps?.twoFactorAt) === istDay(new Date());
+const fingpayDailyAuthToday = (retailer, serviceType = 'AEPS') => retailer?.fingpayAeps?.step === 'ready' &&
+  istDay(serviceType === 'AP' ? retailer?.fingpayAeps?.aadhaarPayTwoFactorAt : retailer?.fingpayAeps?.twoFactorAt) === istDay(new Date());
 
 /** Convert the UIDAI RD XML into Fingpay's CaptureResponse model. */
 export const fingpayCaptureResponse = (value) => {
@@ -241,7 +244,7 @@ const reconcileFingpayFinancial = async (transaction, data, message) => {
 export const getFingpayAepsStatus = async (req, res) => {
   try {
     const retailer = await Retailer.findById(req.user.id)
-      .select('name email contactNumber panNumber aadhaarNumber businessName businessAddress address fingpayAeps.step fingpayAeps.stepAt fingpayAeps.deviceIMEI fingpayAeps.deviceName fingpayAeps.aadhaarBankIIN fingpayAeps.twoFactorAt fingpayAeps.ekycProviderStatus fingpayAeps.bankKycProviderStatus +fingpayAeps.ekycOtpSentAt +fingpayAeps.ekycOtpVerifiedAt +fingpayAeps.ekycPrimaryKeyId +fingpayAeps.ekycEncodedTxnId +fingpayAeps.merchantLoginId +fingpayAeps.merchantLoginPin');
+      .select('name email contactNumber panNumber aadhaarNumber businessName businessAddress address fingpayAeps.step fingpayAeps.stepAt fingpayAeps.deviceIMEI fingpayAeps.deviceName fingpayAeps.aadhaarBankIIN fingpayAeps.twoFactorAt fingpayAeps.aadhaarPayTwoFactorAt fingpayAeps.ekycProviderStatus fingpayAeps.bankKycProviderStatus +fingpayAeps.ekycOtpSentAt +fingpayAeps.ekycOtpVerifiedAt +fingpayAeps.ekycPrimaryKeyId +fingpayAeps.ekycEncodedTxnId +fingpayAeps.merchantLoginId +fingpayAeps.merchantLoginPin');
     if (!retailer) return res.status(404).json({ success: false, message: 'Retailer not found.' });
 
     const rawStep = retailer.fingpayAeps?.step || (retailer.fingpayAeps?.merchantLoginId ? 'ekyc' : 'register');
@@ -257,6 +260,7 @@ export const getFingpayAepsStatus = async (req, res) => {
       ? false
       : Boolean(retailer.fingpayAeps?.ekycOtpSentAt);
     const ready = fingpayKycDone(retailer) && fingpayDailyAuthToday(retailer);
+    const aadhaarPayReady = fingpayKycDone(retailer) && fingpayDailyAuthToday(retailer, 'AP');
     const merchantLoginId = retailer.fingpayAeps?.merchantLoginId || await previewFingpayMerchantLoginId();
     return res.status(200).json({
       success: true,
@@ -268,6 +272,7 @@ export const getFingpayAepsStatus = async (req, res) => {
         profile: profileFor(retailer),
         isMerchantKycComplete: fingpayKycDone(retailer),
         isDailyAuthDoneToday: ready,
+        isAadhaarPayAuthDoneToday: aadhaarPayReady,
         deviceIMEI: retailer.fingpayAeps?.deviceIMEI || '',
         deviceName: retailer.fingpayAeps?.deviceName || '',
         bankIIN: retailer.fingpayAeps?.aadhaarBankIIN || '',
@@ -641,6 +646,10 @@ export const submitFingpayAepsTwoFactor = async (req, res) => {
     const bankIIN = digits(retailer.fingpayAeps?.aadhaarBankIIN);
     const mobileNumber = digits(retailer.contactNumber);
     const aadhaarNumber = digits(retailer.aadhaarNumber);
+    const serviceType = String(req.body?.serviceType || 'AEPS').toUpperCase() === 'AP' ? 'AP' : 'AEPS';
+    if (serviceType === 'AP' && !fingpayAadhaarPayEnabled()) {
+      return res.status(403).json({ success: false, message: 'Fingpay Aadhaar Pay is not enabled for this account.' });
+    }
     if (!loginId || !pin || !coords || !captureResponse || typeof captureResponse !== 'object' || !deviceIMEI || !/^\d{5,8}$/.test(bankIIN) || mobileNumber.length !== 10 || aadhaarNumber.length !== 12) {
       return res.status(400).json({ success: false, message: 'Complete merchant eKYC, verify the retailer bank and contact details, and capture the retailer fingerprint for daily login.' });
     }
@@ -652,7 +661,7 @@ export const submitFingpayAepsTwoFactor = async (req, res) => {
       merchantPin: md5(pin),
       transactionType: 'AUO',
       merchantTranId,
-      serviceType: 'AEPS',
+      serviceType,
       mobileNumber,
       requestRemarks: 'Shahparpay Fingpay daily biometric authentication',
       cardnumberORUID: {
@@ -666,8 +675,8 @@ export const submitFingpayAepsTwoFactor = async (req, res) => {
     }, { headers: { deviceIMEI } });
     const responseCode = String(field(transactionRecord(response), 'responseCode') ?? response?.responseCode ?? '').trim();
     if (responseCode !== '00') return recoverOnboardingFailure(res, retailer, response, 'Fingpay daily login was not accepted.');
-    await setStep(retailer, 'ready');
-    return res.status(200).json({ success: true, message: fingpayMessage(response, 'Fingpay daily login completed.'), data: { step: 'ready', merchantTranId } });
+    await setStep(retailer, 'ready', serviceType === 'AP' ? { aadhaarPayTwoFactorAt: new Date() } : {});
+    return res.status(200).json({ success: true, message: fingpayMessage(response, `Fingpay ${serviceType === 'AP' ? 'Aadhaar Pay' : 'AEPS'} daily login completed.`), data: { step: 'ready', serviceType, merchantTranId } });
   } catch (error) {
     return fail(res, 'daily login', error);
   }
@@ -715,7 +724,7 @@ export const sendFingpayAepsTxnOtp = async (req, res) => {
     const loginId = retailer.fingpayAeps?.merchantLoginId;
     const pin = retailer.fingpayAeps?.merchantLoginPin;
     if (!loginId || !pin) return res.status(409).json({ success: false, message: 'Complete Fingpay merchant registration first.' });
-    if (!fingpayDailyAuthToday(retailer)) return res.status(403).json({ success: false, message: 'Complete Fingpay daily login before requesting Aadhaar OTP.' });
+    if (!fingpayDailyAuthToday(retailer, type === 'M' ? 'AP' : 'AEPS')) return res.status(403).json({ success: false, message: `Complete Fingpay ${type === 'M' ? 'Aadhaar Pay' : 'AEPS'} daily login before requesting Aadhaar OTP.` });
     const merchantTransactionId = reference('FPAOTP');
     const response = await fingpayPost('/fpaepsservice/api/auth/merchant/send/otp', {
       transactionType: type === 'CW' ? 'CO' : 'MO',
@@ -751,10 +760,9 @@ export const transactFingpayAeps = async (req, res) => {
   try {
     const retailer = await ownMerchant(req);
     if (!retailer) return res.status(404).json({ success: false, message: 'Retailer not found.' });
-    if (!fingpayDailyAuthToday(retailer)) return res.status(403).json({ success: false, message: 'Complete Fingpay merchant eKYC and today’s biometric login first.' });
-
     const b = req.body || {};
     const type = String(b.aepsType || '').toUpperCase();
+    if (!fingpayDailyAuthToday(retailer, type === 'M' ? 'AP' : 'AEPS')) return res.status(403).json({ success: false, message: 'Complete the matching Fingpay daily biometric login first.' });
     const apiPaths = {
       CW: '/fpaepsservice/api/cashWithdrawal/merchant/withdrawal',
       BE: '/fpaepsservice/api/balanceInquiry/merchant/getBalance',
@@ -778,7 +786,7 @@ export const transactFingpayAeps = async (req, res) => {
     const loginId = retailer.fingpayAeps?.merchantLoginId;
     const pin = retailer.fingpayAeps?.merchantLoginPin;
     if (!loginId || !pin) return res.status(409).json({ success: false, message: 'Complete Fingpay merchant registration first.' });
-    if (!fingpayDailyAuthToday(retailer)) return res.status(403).json({ success: false, message: 'Complete Fingpay daily login before requesting Aadhaar OTP.' });
+    if (!fingpayDailyAuthToday(retailer, type === 'M' ? 'AP' : 'AEPS')) return res.status(403).json({ success: false, message: `Complete Fingpay ${type === 'M' ? 'Aadhaar Pay' : 'AEPS'} daily login before requesting Aadhaar OTP.` });
 
     const transactionId = reference(type === 'CD' ? 'FPCD' : type === 'M' ? 'FPAP' : 'FPAE');
     const financial = ['CW', 'M', 'CD'].includes(type);

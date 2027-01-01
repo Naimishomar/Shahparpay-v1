@@ -147,8 +147,6 @@ export const captureBiometric = async (
       `${deviceLabel} RD Service was detected, but the browser could not start capture. Check the scanner connection and allow localhost access, then retry.`
     );
   }
-  console.log('RD Capture Response:', capturedData);
-
   const errCodeMatch = capturedData.match(/errCode="([^"]*)"/);
   const errInfoMatch = capturedData.match(/errInfo="([^"]*)"/);
   const errCode = errCodeMatch ? errCodeMatch[1] : null;

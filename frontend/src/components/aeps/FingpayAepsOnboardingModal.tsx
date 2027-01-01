@@ -8,6 +8,7 @@ import { captureBiometric, type DeviceBrand } from '../../utils/rdService';
 type Props = {
   open: boolean;
   status: any;
+  authServiceType?: 'AEPS' | 'AP';
   location?: { latitude?: number; longitude?: number } | null;
   onClose: () => void;
   onChanged: () => void;
@@ -16,7 +17,7 @@ type Props = {
 const api = `${import.meta.env.VITE_BACKEND_URL}/api/aeps/fingpay`;
 const tokenConfig = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
 
-export default function FingpayAepsOnboardingModal({ open, status, location, onClose, onChanged }: Props) {
+export default function FingpayAepsOnboardingModal({ open, status, authServiceType = 'AEPS', location, onClose, onChanged }: Props) {
   const [step, setStep] = useState(status?.step || 'register');
   const [busy, setBusy] = useState(false);
   const [device, setDevice] = useState<DeviceBrand>('mantra');
@@ -131,7 +132,8 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
     }
     catch (e: any) { setError(e?.message || 'Fingerprint capture failed.'); }
   };
-  const currentStep = step === 'ready' && !status?.isDailyAuthDoneToday ? 'twofa' : step;
+  const authDone = authServiceType === 'AP' ? status?.isAadhaarPayAuthDoneToday : status?.isDailyAuthDoneToday;
+  const currentStep = step === 'ready' && !authDone ? 'twofa' : step;
   const dismissError = () => { setError(''); setErrorNextStep(null); };
   const panBlocked = /pan\s+is\s+blocked|blocked\s+pan/i.test(error);
   const continueToErrorStep = () => {
@@ -146,7 +148,7 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
       <div className="sticky top-0 z-10 -mx-5 mb-6 flex items-center justify-between border-b bg-background/95 px-5 pb-4 pt-1 backdrop-blur sm:-mx-7 sm:px-7">
         <div className="flex min-w-0 items-center gap-3">
           <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary"><Landmark size={20} /></span>
-          <div className="min-w-0"><h2 className="text-lg font-semibold sm:text-xl">{currentStep === 'register' ? 'Fingpay merchant registration' : currentStep === 'ekyc' ? 'Fingpay eKYC' : currentStep === 'ekyc_biometric' ? 'Complete merchant eKYC' : currentStep === 'twofa' ? 'Fingpay daily login' : 'Fingpay AEPS ready'}</h2><p className="mt-0.5 text-sm text-muted-foreground">Fingpay direct AEPS onboarding</p></div>
+          <div className="min-w-0"><h2 className="text-lg font-semibold sm:text-xl">{currentStep === 'register' ? 'Fingpay merchant registration' : currentStep === 'ekyc' ? 'Fingpay eKYC' : currentStep === 'ekyc_biometric' ? 'Complete merchant eKYC' : currentStep === 'twofa' ? `Fingpay ${authServiceType === 'AP' ? 'Aadhaar Pay' : 'daily AEPS'} login` : 'Fingpay AEPS ready'}</h2><p className="mt-0.5 text-sm text-muted-foreground">Fingpay direct AEPS onboarding</p></div>
         </div>
         <button onClick={onClose} className="ml-3 grid size-10 shrink-0 place-items-center rounded-xl border border-transparent text-muted-foreground transition hover:border-border hover:bg-muted hover:text-foreground" aria-label="Close"><X size={19} /></button>
       </div>
@@ -175,7 +177,7 @@ export default function FingpayAepsOnboardingModal({ open, status, location, onC
         <label className="grid gap-1 text-sm"><span>Scanner type</span><select className="rounded-lg border bg-background px-3 py-2" value={device} onChange={(e) => setDevice(e.target.value as DeviceBrand)}><option value="mantra">Mantra</option><option value="morpho">Morpho</option><option value="startek">Startek</option></select></label>
         <label className="grid gap-1 text-sm"><span>Scanner serial number</span><input className="rounded-lg border bg-background px-3 py-2" value={serial} onChange={(e) => setSerial(e.target.value)} /></label>
         <button disabled={busy || !serial} onClick={scan} className="rounded-xl border px-4 py-3 font-semibold">{pid ? 'Fingerprint captured · scan again' : 'Scan retailer fingerprint'}</button>
-        {pid && <button disabled={busy || (currentStep === 'ekyc_biometric' && !form.bankIIN)} onClick={() => run(async () => { await rememberDevice(); await call(currentStep === 'twofa' ? '2fa' : 'ekyc/biometric', { captureResponse: pid, deviceIMEI: serial, bankIIN: form.bankIIN, ...coords }); setPid(''); })} className="btn-primary rounded-xl px-4 py-3 font-semibold">{currentStep === 'twofa' ? 'Authenticate for today' : 'Complete eKYC'}</button>}
+        {pid && <button disabled={busy || (currentStep === 'ekyc_biometric' && !form.bankIIN)} onClick={() => run(async () => { await rememberDevice(); await call(currentStep === 'twofa' ? '2fa' : 'ekyc/biometric', { captureResponse: pid, deviceIMEI: serial, bankIIN: form.bankIIN, ...(currentStep === 'twofa' ? { serviceType: authServiceType } : {}), ...coords }); setPid(''); })} className="btn-primary rounded-xl px-4 py-3 font-semibold">{currentStep === 'twofa' ? `Authenticate ${authServiceType === 'AP' ? 'Aadhaar Pay' : 'AEPS'} for today` : 'Complete eKYC'}</button>}
         {currentStep === 'ekyc_biometric' && <div className="grid gap-2 sm:grid-cols-2"><button disabled={busy} onClick={() => run(async () => { const result = await call('ekyc/status-check', { kycType: 'EKYC' }); setKycMessage(`eKYC: ${result.data?.message || 'status returned'}`); return result; })} className="rounded-xl border px-3 py-2 text-sm">Check Fingpay eKYC status</button><button disabled={busy} onClick={() => run(async () => { const result = await call('ekyc/status-check', { kycType: 'BeKYC' }); setKycMessage(`Bank KYC: ${result.data?.message || 'status returned'}`); return result; })} className="rounded-xl border px-3 py-2 text-sm">Check bank KYC status</button><button disabled={busy || !serial} onClick={() => run(async () => { await rememberDevice(); const result = await call('ekyc/send-otp', { ...coords, deviceIMEI: serial }); setPid(''); setOtp(''); setStep('ekyc'); setOtpSent(Boolean(result.success)); toast.success('Fresh eKYC OTP sent.'); })} className="rounded-xl border px-3 py-2 text-sm">Send fresh eKYC OTP</button><button disabled={busy} onClick={() => run(async () => { await call('reset-step', { targetStep: 'register' }); setOtp(''); setOtpSent(false); setPid(''); setStep('register'); })} className="rounded-xl border px-3 py-2 text-sm text-muted-foreground hover:text-foreground">Edit registration / bank details</button></div>}
         {currentStep === 'twofa' && <button disabled={busy} onClick={() => run(async () => { await call('reset-step', { targetStep: 'ekyc' }); setOtp(''); setOtpSent(false); setPid(''); setStep('ekyc'); })} className="rounded-xl border px-3 py-2 text-sm text-muted-foreground hover:text-foreground">Redo merchant eKYC</button>}
         {!!kycMessage && <p className="rounded-lg bg-muted p-3 text-sm">{kycMessage}</p>}
