@@ -18,6 +18,7 @@ export const DEVICE_LABELS: Record<DeviceBrand, string> = {
 const RD_PORTS = Array.from({ length: 21 }, (_, i) => 11100 + i);
 const RD_HOSTS = ['127.0.0.1', 'localhost'];
 const RD_PROBE_TIMEOUT_MS = 1800;
+let lastSuccessfulRdServiceUrl: string | null = null;
 
 // Preferred probe order per brand. When the user selects a specific scanner
 // brand we probe its known ports first so the capture always reaches the
@@ -93,6 +94,14 @@ export const discoverRdServiceUrl = async (
     ...ports.flatMap((port) => RD_HOSTS.map((host) => `http://${host}:${port}`)),
     ...ports.flatMap((port) => RD_HOSTS.map((host) => `https://${host}:${port}`)),
   ];
+  // A repeat capture should reuse the service that just worked. Some vendor
+  // RD Services briefly reject or delay a burst of parallel discovery probes
+  // immediately after capture, even though their capture endpoint is healthy.
+  if (lastSuccessfulRdServiceUrl) {
+    const cachedMatch = await probe(lastSuccessfulRdServiceUrl);
+    if (cachedMatch) return cachedMatch;
+    lastSuccessfulRdServiceUrl = null;
+  }
   const preferredResults = await Promise.all(candidatesFor(preferred).map(probe));
   const preferredMatch = preferredResults.find((url): url is string => Boolean(url));
   if (preferredMatch) return preferredMatch;
@@ -171,6 +180,7 @@ export const captureBiometric = async (
   const errInfo = errInfoMatch ? errInfoMatch[1] : null;
 
   if (errCode === '0' && capturedData.includes('PidData')) {
+    lastSuccessfulRdServiceUrl = activeUrl;
     return { pidData: capturedData, activeUrl };
   }
 
