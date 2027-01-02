@@ -1,7 +1,9 @@
 // Identity, bank and biometric fields: a provider response echoes them back
 // (draft-data carries the merchant's Aadhaar, PAN, phone, email and account).
 const SENSITIVE_KEYS =
-  /mid|mkey|token|key|secret|password|pin|otp|aadhaar|aadhar|adhaar|account|ifsc|authorization|pan|mobile|phone|email|xml|pid|card|biometric|fingerprint|latitude|longitude|latlong|coordinate|hmac|hash|signature|login.?id|merchant.?user.?name/i;
+  /mid|mkey|token|key|secret|password|pin|otp|aadhaar|aadhar|adhaar|virtual.?id|account|ifsc|authorization|pan|mobile|phone|email|xml|pid|biometric|fingerprint|latitude|longitude|latlong|coordinate|hmac|hash|signature|login.?id|merchant.?user.?name/i;
+const FULL_REDACT_KEYS = /token|key|secret|password|pin|otp|authorization|xml|^pid$|^piddata$|^pidxml$|biometric|fingerprint|hmac|hash|signature|^mc$/i;
+const STRUCTURAL_KEYS = new Set(['cardnumberoruid']);
 
 const mask = (value) => {
   const text = String(value ?? '');
@@ -15,11 +17,12 @@ const mask = (value) => {
 const REFERENCE_KEYS = new Set(['primaryKeyId']);
 
 export const redact = (value, key = '') => {
-  if (SENSITIVE_KEYS.test(key) && !REFERENCE_KEYS.has(key)) return mask(value);
-  if (Array.isArray(value)) return value.map((item) => redact(item));
+  if (Array.isArray(value)) return value.map((item) => redact(item, key));
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).map(([childKey, childValue]) => [childKey, redact(childValue, childKey)]));
   }
+  if (FULL_REDACT_KEYS.test(key) && !REFERENCE_KEYS.has(key)) return '[REDACTED]';
+  if (SENSITIVE_KEYS.test(key) && !STRUCTURAL_KEYS.has(key.toLowerCase()) && !REFERENCE_KEYS.has(key)) return mask(value);
   return value;
 };
 

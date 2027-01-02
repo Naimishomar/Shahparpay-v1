@@ -151,11 +151,12 @@ export const fingpayCaptureResponse = (value) => {
   const device = attrs('DeviceInfo');
   const data = attrs('Data');
   const skey = attrs('Skey');
+  // Fingpay's 2FA DTO examples use "0" for unused iris/palm type fields.
   return {
     errCode: resp.errCode || '', errInfo: resp.errInfo || '',
     fCount: resp.fCount || '0', fType: resp.fType || '',
-    iCount: resp.iCount || '0', iType: resp.iType || '',
-    pCount: resp.pCount || '0', pType: resp.pType || '',
+    iCount: resp.iCount || '0', iType: resp.iType || (!resp.iCount || resp.iCount === '0' ? '0' : ''),
+    pCount: resp.pCount || '0', pType: resp.pType || (!resp.pCount || resp.pCount === '0' ? '0' : ''),
     nmPoints: resp.nmPoints || '', qScore: resp.qScore || '',
     dpID: device.dpId || device.dpID || '', rdsID: device.rdsId || device.rdsID || '',
     rdsVer: device.rdsVer || '', dc: device.dc || '', mi: device.mi || '', mc: device.mc || '', ci: skey.ci || '',
