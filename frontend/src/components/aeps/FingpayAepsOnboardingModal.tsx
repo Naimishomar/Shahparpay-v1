@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
-import { CheckCircle2, Landmark, Loader2, UploadCloud, X } from 'lucide-react';
+import { Check, CheckCircle2, Fingerprint, Landmark, Loader2, UploadCloud, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
 import { captureBiometric, type DeviceBrand } from '../../utils/rdService';
@@ -23,6 +23,7 @@ export default function FingpayAepsOnboardingModal({ open, status, authServiceTy
   const [device, setDevice] = useState<DeviceBrand>('mantra');
   const [serial, setSerial] = useState(status?.deviceIMEI || '');
   const [pid, setPid] = useState('');
+  const [scanStatus, setScanStatus] = useState<'closed' | 'scanning' | 'captured'>('closed');
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(Boolean(status?.ekycOtpSent));
   const [types, setTypes] = useState<{ code: string; label: string }[]>([]);
@@ -127,6 +128,7 @@ export default function FingpayAepsOnboardingModal({ open, status, authServiceTy
   const scan = async () => {
     if (busy) return;
     setBusy(true);
+    setScanStatus('scanning');
     setError('');
     setErrorNextStep(null);
     setProviderDiagnostic(null);
@@ -136,8 +138,12 @@ export default function FingpayAepsOnboardingModal({ open, status, authServiceTy
         ? { device, wadh: 'E0jzJ/P8UopUHAieZn8CKqS4WPMi5ZSYXgfnlfkWjrc=' }
         : { device };
       setPid((await captureBiometric(options)).pidData);
+      setScanStatus('captured');
     }
-    catch (e: any) { setError(e?.message || 'Fingerprint capture failed.'); }
+    catch (e: any) {
+      setScanStatus('closed');
+      setError(e?.message || 'Fingerprint capture failed.');
+    }
     finally { setBusy(false); }
   };
   const authDone = authServiceType === 'AP' ? status?.isAadhaarPayAuthDoneToday : status?.isDailyAuthDoneToday;
@@ -201,6 +207,38 @@ export default function FingpayAepsOnboardingModal({ open, status, authServiceTy
         {providerDiagnostic && <div className="mb-4 rounded-xl border bg-muted/40 p-3 text-xs text-muted-foreground"><p className="font-semibold text-foreground">Provider response details</p><p className="mt-1">HTTP {providerDiagnostic.httpStatus}{providerDiagnostic.error ? ` · ${providerDiagnostic.error}` : ''}</p>{providerDiagnostic.path && <p className="mt-1 break-all">Endpoint: {providerDiagnostic.path}</p>}{providerDiagnostic.timestamp && <p className="mt-1">Provider timestamp: {providerDiagnostic.timestamp}</p>}</div>}
         {errorNextStep ? <button disabled={busy} onClick={continueToErrorStep} className="btn-primary w-full rounded-xl px-4 py-3 font-semibold">Continue to {errorNextStep === 'register' ? 'merchant registration' : errorNextStep === 'ekyc' ? 'merchant eKYC' : 'daily Fingpay login'}</button> : panBlocked ? <Link to="/support" onClick={onClose} className="btn-primary block w-full rounded-xl px-4 py-3 text-center font-semibold">Contact support</Link> : <button onClick={dismissError} className="btn-primary w-full rounded-xl px-4 py-3 font-semibold">Okay</button>}
         {errorNextStep && <button onClick={dismissError} className="mt-2 w-full rounded-xl border px-4 py-3 font-semibold">Close</button>}
+      </div>
+    </div>}
+    {scanStatus !== 'closed' && <div className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[3px]" role="dialog" aria-modal="true" aria-labelledby="fingerprint-scan-title" aria-describedby="fingerprint-scan-message">
+      <div className="w-full max-w-sm overflow-hidden rounded-[28px] border border-white/60 bg-background p-6 text-center shadow-[0_24px_80px_-20px_rgba(18,16,38,0.55)] sm:p-8">
+        <div className="relative mx-auto mb-5 grid size-28 place-items-center">
+          {scanStatus === 'scanning' ? <>
+            <span className="absolute inset-0 rounded-full border border-primary/20 motion-safe:animate-ping" />
+            <span className="absolute inset-2 rounded-full border border-primary/30 motion-safe:animate-pulse" />
+            <span className="absolute inset-4 rounded-full bg-primary/10" />
+            <Fingerprint className="relative size-14 text-primary motion-safe:animate-pulse" strokeWidth={1.6} />
+          </> : <>
+            <span className="absolute inset-2 rounded-full bg-emerald-500/10 ring-1 ring-emerald-500/20" />
+            <Fingerprint className="relative size-14 text-emerald-600 dark:text-emerald-400" strokeWidth={1.6} />
+            <span className="absolute bottom-1 right-1 grid size-9 place-items-center rounded-full bg-emerald-500 text-white shadow-lg ring-4 ring-background motion-safe:animate-in motion-safe:zoom-in-50">
+              <Check size={19} strokeWidth={3} />
+            </span>
+          </>}
+        </div>
+        <h3 id="fingerprint-scan-title" className="text-xl font-semibold tracking-tight">
+          {scanStatus === 'scanning' ? 'Place your finger on the scanner' : 'Fingerprint captured'}
+        </h3>
+        <p id="fingerprint-scan-message" aria-live="polite" className="mx-auto mt-2 max-w-xs text-sm leading-6 text-muted-foreground">
+          {scanStatus === 'scanning'
+            ? 'Keep your finger still on the scanner. We’ll confirm as soon as the capture is complete.'
+            : 'Your latest fingerprint scan is ready. Continue with this capture or scan again.'}
+        </p>
+        {scanStatus === 'scanning' ? <div className="mt-6 flex items-center justify-center gap-2 text-sm font-medium text-primary" role="status">
+          <Loader2 className="size-4 animate-spin" /> Waiting for fingerprint…
+        </div> : <div className="mt-6 grid gap-2 sm:grid-cols-2">
+          <button onClick={() => setScanStatus('closed')} className="btn-primary rounded-xl px-4 py-3 font-semibold">Use this fingerprint</button>
+          <button onClick={() => { setScanStatus('closed'); void scan(); }} className="rounded-xl border px-4 py-3 font-semibold transition hover:bg-muted">Scan again</button>
+        </div>}
       </div>
     </div>}
   </div>;
