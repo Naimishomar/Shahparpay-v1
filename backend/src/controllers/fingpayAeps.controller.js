@@ -596,7 +596,9 @@ export const submitFingpayEkycBiometric = async (req, res) => {
         indicatorforUID: 0,
         nationalBankIdentificationNumber: bankIIN,
       },
-      captureResponse: { ...captureResponse, adhaarNumber: digits(retailer.aadhaarNumber), indicatorforUID: '0' },
+      // Fingpay requires the RD capture response to be forwarded unchanged.
+      // Aadhaar identity fields belong only under cardnumberORUID.
+      captureResponse,
       ...coords,
     }, {
       iv: '06f2f04cc530364f',
