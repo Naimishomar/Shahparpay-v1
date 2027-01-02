@@ -17,6 +17,7 @@ import { logActivity } from '../utils/activity.js';
 import { sendEmailOTP } from '../utils/email.js';
 import { normalizeIndianMobile, sendWhatsAppOtp, verifyWhatsAppOtp } from '../utils/openwaOtp.js';
 import { loggableResponse } from '../utils/integrationLogger.js';
+import { allocateFingpayMerchantId } from '../utils/fingpayMerchantId.js';
 import {
   onboardMerchant,
   sendAadhaarOtp,
@@ -761,8 +762,10 @@ export const createRetailer = async (req, res) => {
 
     let parsedAddress = typeof address === 'string' ? JSON.parse(address) : address;
 
-    // Only a distributor may carry over an existing merchant code.
-    const retailerId = (!self && req.body.merchantCode) || `RT${customAlphabet('0123456789', 6)()}`;
+    // New retailers receive their SP ID at account creation. That same ID is
+    // sent to Fingpay during registration; only distributor-provided existing
+    // merchant codes are carried over unchanged.
+    const retailerId = (!self && req.body.merchantCode) || await allocateFingpayMerchantId();
 
     // Paysprint Merchant Onboarding / Verification
     // (Skipping this backend auto-onboarding because the endpoint returns HTML/404.

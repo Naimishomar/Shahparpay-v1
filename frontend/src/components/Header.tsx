@@ -17,6 +17,7 @@ import Counter from './Counter';
 import { ARRIVE } from './landing/beats';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { txnRef } from "@/lib/txnRef";
+import { useRetailerDisplayId } from '../hooks/useRetailerDisplayId';
 
 const API = import.meta.env.VITE_BACKEND_URL;
 const SUPPORT_PHONE = '+91 8240039776';
@@ -246,6 +247,7 @@ const Header = ({ trigger }: { trigger?: React.ReactNode }) => {
     const { theme, resolvedTheme, setTheme } = useTheme();
     const reduceMotion = useReducedMotion();
     const { user, token, logout } = useAuth();
+    const retailerDisplayId = useRetailerDisplayId();
     const navigate = useNavigate();
     const [balances, setBalances] = useState<{ aepsBalance: number; mainBalance: number; adminBalance: number; provider?: 'paysprint' | 'icchhamati' | null }>({ aepsBalance: 0, mainBalance: 0, adminBalance: 0 });
     const [balancesReady, setBalancesReady] = useState(false);
@@ -288,7 +290,7 @@ const Header = ({ trigger }: { trigger?: React.ReactNode }) => {
         ];
     const firstName = String(user?.name || '').split(' ')[0];
     // A retailer's distributorId is their parent (an object once populated), so only a distributor's own counts.
-    const userCode = user?.role === 'retailer' ? user.retailerId
+    const userCode = user?.role === 'retailer' ? retailerDisplayId
         : user?.role === 'distributor' ? (typeof user.distributorId === 'string' ? user.distributorId : '')
         : user?.adminId;
 

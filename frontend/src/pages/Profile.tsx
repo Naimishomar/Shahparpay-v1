@@ -9,6 +9,7 @@ import { TitleText } from '../components/BlurText';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
 import { REGEXP_ONLY_DIGITS } from 'input-otp';
 import { ImageZoom } from '../components/animate-ui/primitives/effects/image-zoom';
+import { useRetailerDisplayId } from '../hooks/useRetailerDisplayId';
 
 const ACTIVE_BUTTON = 'btn-primary';
 const SILVER_TILE = 'icon-chip';
@@ -19,6 +20,7 @@ const LABEL = 'text-[11px] font-medium uppercase tracking-wider text-muted-foreg
 
 const Profile = () => {
     const { user, token, checkSession } = useAuth();
+    const retailerDisplayId = useRetailerDisplayId();
     const [isEditing, setIsEditing] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     
@@ -300,9 +302,9 @@ const Profile = () => {
                                 <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${SILVER_TILE}`}>
                                     {user?.role || 'Retailer'}
                                 </span>
-                                {user?.retailerId && (
+                                {retailerDisplayId && (
                                     <span className="rounded-full border bg-background/70 backdrop-blur px-2.5 py-0.5 text-xs font-mono text-foreground">
-                                        ID {user.retailerId}
+                                        ID {retailerDisplayId}
                                     </span>
                                 )}
                                 {user?.role === 'retailer' && distributorCode && (

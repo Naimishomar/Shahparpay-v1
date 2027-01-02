@@ -22,6 +22,7 @@ import {
 } from '../utils/wallet.util.js';
 import { recordAepsEnquiry } from '../utils/aepsEnquiry.js';
 import { creditTradeInflow } from '../utils/upiCashWithdrawal.js';
+import { allocateFingpayMerchantId, isFingpayMerchantId, previewFingpayMerchantId } from '../utils/fingpayMerchantId.js';
 
 const digits = (value) => String(value ?? '').replace(/\D/g, '');
 const md5 = (value) => crypto.createHash('md5').update(String(value)).digest('hex');
@@ -276,7 +277,8 @@ export const getFingpayAepsStatus = async (req, res) => {
       : Boolean(retailer.fingpayAeps?.ekycOtpSentAt);
     const ready = fingpayKycDone(retailer) && fingpayDailyAuthToday(retailer);
     const aadhaarPayReady = fingpayKycDone(retailer) && fingpayDailyAuthToday(retailer, 'AP');
-    const merchantLoginId = retailer.fingpayAeps?.merchantLoginId || await previewFingpayMerchantLoginId();
+    const merchantLoginId = retailer.fingpayAeps?.merchantLoginId ||
+      (isFingpayMerchantId(retailer.retailerId) ? retailer.retailerId : await previewFingpayMerchantId());
     return res.status(200).json({
       success: true,
       data: {
@@ -372,24 +374,6 @@ export const getFingpayAadhaarPayBanks = async (_req, res) => {
   }
 };
 
-const formatFingpayMerchantLoginId = (seq) => `SP${String(1000 + seq).padStart(6, '0')}`;
-
-const previewFingpayMerchantLoginId = async () => {
-  const doc = await Retailer.db.collection('counters').findOne({ _id: 'fingpay_merchant_login_id' });
-  const current = Number(doc?.seq ?? 0);
-  return formatFingpayMerchantLoginId(current + 1);
-};
-
-const nextFingpayMerchantLoginId = async () => {
-  const result = await Retailer.db.collection('counters').findOneAndUpdate(
-    { _id: 'fingpay_merchant_login_id' },
-    { $inc: { seq: 1 } },
-    { upsert: true, returnDocument: 'after' }
-  );
-  const seq = Number(result?.seq ?? result?.value?.seq ?? 1);
-  return formatFingpayMerchantLoginId(seq);
-};
-
 /** Create the Fingpay merchant directly; identity always comes from our KYC record. */
 export const registerFingpayMerchant = async (req, res) => {
   try {
@@ -404,7 +388,9 @@ export const registerFingpayMerchant = async (req, res) => {
     const merchantPanImage = uploadedImage('merchantPanImage');
     const maskedAadharImage = uploadedImage('maskedAadharImage');
     const backgroundImageOfShop = uploadedImage('backgroundImageOfShop');
-    const merchantLoginId = await nextFingpayMerchantLoginId();
+    const merchantLoginId = isFingpayMerchantId(retailer.retailerId)
+      ? retailer.retailerId
+      : await allocateFingpayMerchantId();
     const merchantLoginPin = safe(b.merchantLoginPin);
     const bankName = safe(b.bankName) || await fingpayBankNameForIin(b.bankIIN);
     const required = ['shopAddress', 'city', 'district', 'state', 'pincode', 'bankName', 'accountNumber', 'ifsc', 'branch', 'accountName'];

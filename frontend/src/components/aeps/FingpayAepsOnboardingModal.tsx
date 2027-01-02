@@ -91,7 +91,11 @@ export default function FingpayAepsOnboardingModal({ open, status, authServiceTy
   const run = async (action: () => Promise<any>) => {
     if (busy) return;
     setBusy(true); setError(''); setErrorNextStep(null); setProviderDiagnostic(null);
-    try { await action(); await onChanged(); }
+    try {
+      await action();
+      await onChanged();
+      window.dispatchEvent(new Event('fingpay-onboarding-updated'));
+    }
     catch (e: any) {
       setError(e?.response?.data?.message || e?.message || 'Fingpay request failed.');
       setProviderDiagnostic(e?.response?.data?.data?.providerDiagnostic || null);
