@@ -633,9 +633,17 @@ export const checkFingpayMerchantKycStatus = async (req, res) => {
     const response = await fingpayPost('/fpekyc/api/ekyc/status/check', payload, { encrypt: false });
     const message = fingpayMessage(response, 'Fingpay KYC status is not available yet.');
     const providerStatus = response?.status === true ? message : `PENDING: ${message}`;
-    if (kycType === 'BeKYC') retailer.fingpayAeps.bankKycProviderStatus = providerStatus;
-    else retailer.fingpayAeps.ekycProviderStatus = providerStatus;
-    await retailer.save();
+    if (kycType === 'BeKYC') {
+      retailer.fingpayAeps.bankKycProviderStatus = providerStatus;
+      await retailer.save();
+    } else if (response?.status === true) {
+      // Fingpay's authoritative status can confirm eKYC after a prior request
+      // timed out or the local onboarding state failed to persist.
+      await setStep(retailer, 'twofa', { ekycProviderStatus: providerStatus });
+    } else {
+      retailer.fingpayAeps.ekycProviderStatus = providerStatus;
+      await retailer.save();
+    }
     return res.status(200).json({
       success: true,
       data: { kycType, status: response?.status === true, statusCode: response?.statusCode ?? null, message, primaryKeyId: field(responseObject(response), 'primaryKeyId') ?? payload.primaryKeyId ?? null },
