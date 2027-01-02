@@ -20,6 +20,7 @@ import {
   getFingpayCompanyTypes,
   getFingpayAepsStates,
   getFingpayAepsBanks,
+  getFingpayAadhaarPayBanks,
   checkFingpayAepsTransaction,
   checkFingpayMerchantKycStatus,
   resetFingpayOnboardingStep,
@@ -32,6 +33,7 @@ router.get('/status', getFingpayAepsStatus);
 router.get('/company-types', getFingpayCompanyTypes);
 router.get('/states', getFingpayAepsStates);
 router.get('/banks', getFingpayAepsBanks);
+router.get('/aadhaar-pay-banks', getFingpayAadhaarPayBanks);
 router.post('/register', onboardingImages.fields([
   { name: 'merchantPanImage', maxCount: 1 },
   { name: 'maskedAadharImage', maxCount: 1 },

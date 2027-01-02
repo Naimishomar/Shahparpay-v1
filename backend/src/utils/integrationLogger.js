@@ -1,7 +1,7 @@
 // Identity, bank and biometric fields: a provider response echoes them back
 // (draft-data carries the merchant's Aadhaar, PAN, phone, email and account).
 const SENSITIVE_KEYS =
-  /mid|mkey|token|key|secret|password|pin|otp|aadhaar|aadhar|account|ifsc|authorization|pan|mobile|phone|email|xml|pid|card/i;
+  /mid|mkey|token|key|secret|password|pin|otp|aadhaar|aadhar|adhaar|account|ifsc|authorization|pan|mobile|phone|email|xml|pid|card|biometric|fingerprint|latitude|longitude|latlong|coordinate|hmac|hash|signature|login.?id|merchant.?user.?name/i;
 
 const mask = (value) => {
   const text = String(value ?? '');

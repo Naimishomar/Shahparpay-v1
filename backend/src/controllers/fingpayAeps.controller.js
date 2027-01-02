@@ -359,6 +359,18 @@ export const getFingpayAepsBanks = async (_req, res) => {
   }
 };
 
+/** Aadhaar Pay has a separate Fingpay IIN list from the AEPS bank list. */
+export const getFingpayAadhaarPayBanks = async (_req, res) => {
+  try {
+    const response = await fingpayGet('/fpaepsservice/api/bankdata/bank/aadharpay');
+    const rows = fingpayBankRows(response);
+    if (!rows.length) return res.status(502).json({ success: false, message: fingpayMessage(response, 'Fingpay Aadhaar Pay bank list is unavailable.') });
+    return res.status(200).json({ success: true, data: rows });
+  } catch (error) {
+    return fail(res, 'Aadhaar Pay bank lookup', error);
+  }
+};
+
 const formatFingpayMerchantLoginId = (seq) => `SP${String(1000 + seq).padStart(6, '0')}`;
 
 const previewFingpayMerchantLoginId = async () => {
@@ -657,10 +669,10 @@ export const submitFingpayAepsTwoFactor = async (req, res) => {
     const loginId = retailer.fingpayAeps?.merchantLoginId;
     const pin = retailer.fingpayAeps?.merchantLoginPin;
     const deviceIMEI = safe(retailer.fingpayAeps?.deviceIMEI || req.body?.deviceIMEI);
-    const bankIIN = digits(retailer.fingpayAeps?.aadhaarBankIIN);
     const mobileNumber = digits(retailer.contactNumber);
     const aadhaarNumber = digits(retailer.aadhaarNumber);
     const serviceType = String(req.body?.serviceType || 'AEPS').toUpperCase() === 'AP' ? 'AP' : 'AEPS';
+    const bankIIN = digits(serviceType === 'AP' ? req.body?.bankIIN : retailer.fingpayAeps?.aadhaarBankIIN);
     if (serviceType === 'AP' && !fingpayAadhaarPayEnabled()) {
       return res.status(403).json({ success: false, message: 'Fingpay Aadhaar Pay is not enabled for this account.' });
     }
